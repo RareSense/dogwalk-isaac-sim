@@ -1,0 +1,4 @@
+{
+  "snow": {"sliding_friction": 0.65, "provenance": "Assumed effective rubber-on-packed-snow contact coefficient for this experiment."},
+  "ice": {"sliding_friction": 0.10, "provenance": "Assumed effective rubber-on-ice contact coefficient for this experiment."}
+}

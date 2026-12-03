@@ -1,0 +1,16 @@
+[package]
+version = "1.0.0"
+title = "DOGWALK"
+description = "Play Blender Studio's DOGWALK with a robot in the open Isaac scene."
+category = "Simulation"
+authors = ["Nova3D"]
+
+[dependencies]
+"omni.ui" = {}
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.physx" = {}
+"isaacsim.core.simulation_manager" = {}
+
+[[python.module]]
+name = "nova_dogwalk"

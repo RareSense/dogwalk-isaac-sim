@@ -1,0 +1,12 @@
+#usda 1.0
+(
+    customLayerData = { string dogwalkRuntime = "4.4-v1.0.4" }
+    defaultPrim = "World"
+    upAxis = "Z"
+    metersPerUnit = 1
+    timeCodesPerSecond = 240
+    startTimeCode = 0
+    endTimeCode = 864000
+    framesPerSecond = 60
+    subLayers = [@./DOGWALK-characters.usdc@, @./DOGWALK-rover.usda@]
+)

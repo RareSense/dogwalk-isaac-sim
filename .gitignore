@@ -1,0 +1,14 @@
+# inputs fetched by the user: the game's source, the released game, tools
+dogwalk/upstream/
+dogwalk/.source/
+dogwalk/.tools/
+
+# local environment and build outputs
+dogwalk/.venv/
+dogwalk/build/
+__pycache__/
+*.pyc
+
+# recordings and editor files
+*.avi
+.DS_Store

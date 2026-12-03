@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+project_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+game_dir="$project_dir/upstream"
+release="$project_dir/.tools/DogWalk-1.0.4.app/Contents/MacOS/DOGWALK"
+if [ -n "${DOGWALK_BIN:-}" ]; then release=$DOGWALK_BIN; fi
+trace=${DOGWALK_TRACE:-"$project_dir/build/isaac-rover.json"}
+if [ ! -f "$trace" ]; then trace="$project_dir/build/pond-trials.json"; fi
+mode=${1:-game}
+if [ "$#" -gt 0 ]; then shift; fi
+if [ "$mode" = live ]; then exec "$project_dir/.venv/bin/python" "$project_dir/live_view.py" "$@"; fi
+if [ -x "$release" ]; then
+    case "$mode" in
+        game) exec "$release" "$@" ;;
+        replay|alongside)
+            if [ "$mode" = alongside ]; then set -- --alongside "$@"; fi
+            exec "$release" --script "$project_dir/release_boot.gd" res://game.tscn -- \
+                --observer "$project_dir/pond_replay.gd" --trace "$trace" "$@"
+            ;;
+        *) echo 'Use game, replay, alongside, or live.' >&2; exit 2 ;;
+    esac
+fi
+engine=${GODOT_BIN:-"$project_dir/.tools/Godot.app/Contents/MacOS/Godot"}
+if [ ! -x "$engine" ]; then engine=godot; fi
+case "$mode" in
+    game) exec "$engine" --path "$game_dir" "$@" ;;
+    replay|alongside)
+        cp "$project_dir/pond_replay.gd" "$game_dir/nova_pond_replay.gd"
+        cp "$project_dir/replay_scene.tscn" "$game_dir/nova_pond_replay.tscn"
+        if [ "$mode" = alongside ]; then set -- --alongside "$@"; fi
+        exec "$engine" --path "$game_dir" res://nova_pond_replay.tscn -- --trace "$trace" "$@"
+        ;;
+    *) echo 'Use game, replay, alongside, or live.' >&2; exit 2 ;;
+esac
