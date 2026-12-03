@@ -6,9 +6,9 @@ DOGWALK is a small, complete, open game made by Blender Studio with the Godot en
 
 The work is at an early stage. All masses and friction coefficients are estimates, the robot cannot yet influence the game's characters, and no robot policy has been trained in the scene. The project is developed in the open and this is its first public log.
 
-[![The released game and the converted scene, side by side](docs/figures/01-source-vs-simulation.jpg)](media/dogwalk-log01.mp4)
+[![The released game and the converted scene, side by side](docs/figures/01-source-vs-simulation.jpg)](https://www.youtube.com/watch?v=8sbeOPTa7UY)
 
-*Left: the released game. Right: the same scene after conversion, in Isaac Sim, with identical camera pose and animation time. The image links to the overview video (2 min 50 s, [media/dogwalk-log01.mp4](media/dogwalk-log01.mp4)).*
+*Left: the released game. Right: the same scene after conversion, in Isaac Sim, with identical camera pose and animation time. The image links to the overview video on YouTube (2 min 50 s, [watch on YouTube](https://www.youtube.com/watch?v=8sbeOPTa7UY)). A copy is in this repository at [media/dogwalk-log01.mp4](media/dogwalk-log01.mp4).*
 
 ## 1. Motivation
 
