@@ -6,14 +6,18 @@ DOGWALK is a small, complete, open game made by Blender Studio with the Godot en
 
 | Log | Date | What it shows | Video |
 | --- | --- | --- | --- |
-| 02 | 10 December 2026 | A Clearpath Jackal in the game's world: sensing, contact, traction, water, and how the game's characters and story react to it | [media/dogwalk-log02.mp4](media/dogwalk-log02.mp4) (3 min) |
 | 01 | 4 December 2026 | The game's world rebuilt as a physics scene, and the game and the simulator running together | [YouTube](https://www.youtube.com/watch?v=8sbeOPTa7UY) (2 min 50 s), [media/dogwalk-log01.mp4](media/dogwalk-log01.mp4) |
+| 02 | 10 December 2026 | A Clearpath Jackal in the game's world: sensing, contact, traction, water, and how the game's characters and story react to it | [YouTube](https://www.youtube.com/watch?v=igtO6iUwnVw), [media/dogwalk-log02.mp4](media/dogwalk-log02.mp4) (3 min) |
 
 The work is at an early stage. All masses and friction coefficients are estimates, the robot changes the story in one place so far (the gate), and no robot policy has been trained in the scene. The project is developed in the open.
 
-[![The robot holds the gate and the story waits for it](docs/figures/10-log02-gate-rule.jpg)](media/dogwalk-log02.mp4)
+[![The released game and its rebuilt world, side by side](docs/figures/01-source-vs-simulation.jpg)](https://www.youtube.com/watch?v=8sbeOPTa7UY)
 
-*Log 02, Fig. 2b. The robot stands in the gate's swing. A gate rule reads the leaf angle from PhysX, and the story holds the child until the robot drives off. The image links to the log 02 video in this repository.*
+*Video 1, log 01 (2 min 50 s). Left: the released game. Right: its world rebuilt in Isaac Sim, with identical camera pose and animation time. The image links to the video on YouTube. A copy is at [media/dogwalk-log01.mp4](media/dogwalk-log01.mp4).*
+
+[![The robot holds the gate and the story waits for it](docs/figures/10-log02-gate-rule.jpg)](https://www.youtube.com/watch?v=igtO6iUwnVw)
+
+*Video 2, log 02. The robot stands in the gate's swing. A gate rule reads the leaf angle from PhysX, and the story holds the child until the robot drives off. The image links to the video on YouTube. A copy is at [media/dogwalk-log02.mp4](media/dogwalk-log02.mp4).*
 
 ## 1. Motivation
 
@@ -88,10 +92,6 @@ The checklist compares the story played in Isaac Sim with the released game in 6
 ## 3. Log 01: the game's world as a physics scene
 
 All numbers in logs 01 and 02 are from game release v1.0.4 (source revision `34c527e`), NVIDIA Isaac Sim 6.2, and one machine with a GeForce RTX 4070 Laptop GPU (8 GB).
-
-![The released game and its rebuilt world, side by side](docs/figures/01-source-vs-simulation.jpg)
-
-*Left: the released game. Right: its world rebuilt in Isaac Sim, with identical camera pose and animation time. Log 01's overview video is on [YouTube](https://www.youtube.com/watch?v=8sbeOPTa7UY) (2 min 50 s), with a copy at [media/dogwalk-log01.mp4](media/dogwalk-log01.mp4).*
 
 ### 3.1 The rebuilt scene
 
