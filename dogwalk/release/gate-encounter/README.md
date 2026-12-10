@@ -18,7 +18,7 @@ clear. Then the walk goes on.
 2. Double-click `Play the gate encounter.cmd`. If Isaac Sim is not in `C:\isaacsim`, set `ISAAC_PYTHON` to its Python
    first; the window tells you how.
 3. The first time, it asks for your DOGWALK download: drag the zip, the folder you unpacked it into, or its
-   `DOGWALK.pck` into the window and press Enter. It checks that the file is v1.0.4's.
+   `dogwalk.pck` into the window and press Enter. It checks that the file is v1.0.4's.
 
 The game opens at its title and continues from a save it made a few metres before the gate. Chocomel and Pinda walk on
 to the gate. The Jackal stands where it stood in the video: in the gate's swing, facing along the fence. Leave it there

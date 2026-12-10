@@ -22,11 +22,11 @@ class InstallPackTest(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def download(self, content=GAME):
-        """A zip laid out like the published one: a folder holding the game's files."""
+        """A zip laid out like Blender Studio's Windows download: a folder holding dogwalk.exe and dogwalk.pck."""
         path = self.folder / "dogwalk-windows-v1.0.4.zip"
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr("dogwalk-windows-v1.0.4/DOGWALK.exe", b"runner")
-            archive.writestr("dogwalk-windows-v1.0.4/DOGWALK.pck", content)
+            archive.writestr("dogwalk-windows-v1.0.4/dogwalk.exe", b"runner")
+            archive.writestr("dogwalk-windows-v1.0.4/dogwalk.pck", content)
         return path
 
     def test_from_the_downloaded_zip(self):
@@ -39,7 +39,14 @@ class InstallPackTest(unittest.TestCase):
         launch.install_pack(self.folder / "unpacked", self.target)
         self.assertEqual(self.target.read_bytes(), GAME)
         self.target.unlink()
-        launch.install_pack(self.folder / "unpacked" / "dogwalk-windows-v1.0.4" / "DOGWALK.pck", self.target)
+        launch.install_pack(self.folder / "unpacked" / "dogwalk-windows-v1.0.4" / "dogwalk.pck", self.target)
+        self.assertEqual(self.target.read_bytes(), GAME)
+
+    def test_from_the_macos_app(self):
+        game = self.folder / "DogWalk.app" / "Contents" / "Resources" / "DOGWALK.pck"
+        game.parent.mkdir(parents=True)
+        game.write_bytes(GAME)
+        launch.install_pack(self.folder / "DogWalk.app", self.target)
         self.assertEqual(self.target.read_bytes(), GAME)
 
     def test_another_file_is_refused_and_nothing_is_left_behind(self):
