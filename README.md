@@ -2,6 +2,14 @@
 
 This project converts the world of Blender Studio’s DOGWALK into an OpenUSD scene and places a wheeled robot in it. In the game-coupled system, the original Godot scripts control the child, dog and quests. NVIDIA Isaac Sim renders the scene and computes contact between the robot and the environment. At the gate, the game reads the simulated hinge angle. If the robot obstructs the gate, the child waits.
 
+## Videos
+
+| Log 01 · From DOGWALK to Isaac Sim | Log 02 · Jackal blocks the gate |
+| --- | --- |
+| [![Watch Log 01. The released game and Isaac scene at the same camera pose.](docs/figures/01-source-vs-simulation.jpg)](https://www.youtube.com/watch?v=8sbeOPTa7UY) | [![Watch Log 02. The child waits while Jackal obstructs the gate.](docs/figures/10-log02-gate-rule.jpg)](https://www.youtube.com/watch?v=igtO6iUwnVw) |
+| Map conversion, collision, joint travel, friction, wildlife and rover sensing. | Jackal contact, braking and sensing, and how a blocked gate changes the story. |
+| 4 Dec 2026 · [Watch Log 01 on YouTube](https://www.youtube.com/watch?v=8sbeOPTa7UY) · [MP4](media/dogwalk-log01.mp4) | 10 Dec 2026 · [Watch Log 02 on YouTube](https://www.youtube.com/watch?v=igtO6iUwnVw) · [MP4](media/dogwalk-log02.mp4) |
+
 ## Run the gate scene
 
 1. Download **DOGWALK-Log02-Gate.zip** from the release assets and extract the entire folder. [Log 02 gate release](https://github.com/RareSense/dogwalk-isaac-sim/releases/tag/log02-gate)
@@ -21,15 +29,6 @@ The gate sequence from the Log 02 video, with the released game running: Chocome
 It needs Windows, an NVIDIA RTX GPU and Isaac Sim 6.2. In a test of the download's files on a Windows RTX 4070 laptop, with the video's controller, Pinda reached the gate 25 s into the attempt, the game held her for 4.5 s while the Jackal blocked the gate, and the walk went on 59.1 s in, with no contact between the Jackal and either character.
 
 ## Recorded experiments
-
-| Log | Experiment | Video |
-| --- | --- | --- |
-| 01 · 4 Dec 2026 | Map conversion, collision queries, joint travel, friction, wildlife and rover sensing | [YouTube](https://www.youtube.com/watch?v=8sbeOPTa7UY) · [MP4](media/dogwalk-log01.mp4) |
-| 02 · 10 Dec 2026 | Jackal contact, braking and sensing, and the effect of a blocked gate on the story | [YouTube](https://www.youtube.com/watch?v=igtO6iUwnVw) · [MP4](media/dogwalk-log02.mp4) |
-
-[![Log 01. The same camera pose and animation time in the released game and the Isaac scene.](docs/figures/01-source-vs-simulation.jpg)](https://www.youtube.com/watch?v=8sbeOPTa7UY)
-
-[![Log 02. Jackal blocks the gate while the child waits on the other side.](docs/figures/10-log02-gate-rule.jpg)](https://www.youtube.com/watch?v=igtO6iUwnVw)
 
 The Log 01 scene matched **30,648 of 30,661** environment mesh placements, and all **3,448** static collision shapes returned a PhysX ray hit. In Log 02, Isaac and MuJoCo classified all three gate conditions the same way. MuJoCo uses a reduced gate and robot model. The animated dog can push Jackal. Robot contact does not alter the dog’s motion. Snow and ice are rigid surfaces with estimated friction. The published experiments use scripted controllers and do not measure policy transfer. [Methods, measurements and limitations](docs/experiments.md)
 
