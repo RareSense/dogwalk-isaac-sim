@@ -1,22 +1,29 @@
-DOGWALK live wildlife preview for the project RTX installation
+DOGWALK wildlife preview
 
-Place this directory beside the installed DOGWALK-Simulation folder in the directory
-that also contains the original DOGWALK.pck, release_boot.gd and runtime/dogwalk_runtime.dll.
-Open “Open live wildlife.cmd”. The main viewport displays the native Isaac scene.
+This preview runs the released bird controllers and carp animation alongside
+the Isaac scene. The animals receive positions from the simulation. Game logic
+advances at 60 Hz and publishes wildlife poses and collision proxies at 15 Hz.
 
-I and K drive the rover, J and L turn, G operates the gate, and V changes camera.
-In this preview the rover supplies the proximity input that the released birds read
-from the dog. To use the native dog's position instead, run the same Python command
-with --visitor dog. Bird reactions run in the original Godot code, and both carp
-use their original swim paths. Native geometry and collision proxies update at 15 Hz.
-Pause the timeline to pause the wildlife clock. A timeline rewind or a large seek
-restarts wildlife decisions at the current position.
+Use an assembled Windows installation with DOGWALK.pck, release_boot.gd,
+runtime/dogwalk_runtime.dll and the DOGWALK-Simulation directory. Place the
+live_wildlife directory beside DOGWALK-Simulation. Set ISAAC_PYTHON to the
+Python executable for Isaac Sim 6.2. The public gate ZIP runs separately and
+does not contain the embedded wildlife runtime.
 
-The preview uses the released Windows game pack to run wildlife decisions and
-animations headlessly. It writes live poses to the native stage's session layer.
-Dog and child gameplay, quests, snow and water use the base native scene behavior.
-If DOGWALK-Simulation/creek-preview/DOGWALK-Creek.usda is installed, the launcher
-opens that stage with the same wildlife and rover controls. It adds a transparent
-creek surface and the released ripple and roughness textures. A sky-colour
-approximation supplies blue reflections. The physical creek uses the base stage.
-Original artwork (CC) Blender Foundation | studio.blender.org/dogwalk
+Run "Open live wildlife.cmd" and start the timeline. I/K drive the rover, J/L
+steer, G toggles the gate and V switches cameras. This launcher uses the rover
+as the proximity input for the game's bird controllers. To use the dog, run
+the following in Windows PowerShell from the live_wildlife directory.
+
+    & $env:ISAAC_PYTHON .\run_wildlife.py .. --view --visitor dog
+
+Pausing the timeline stops the wildlife clock. Rewinding or seeking over a
+large interval restarts the wildlife decisions. Changes are written to the
+USD session layer. The wildlife preview does not advance the story quests.
+
+The launcher opens DOGWALK-Simulation/creek-preview/DOGWALK-Creek.usda when
+that layer is installed. Otherwise it opens DOGWALK-Simulation.usda in the
+scene directory. The creek preview adds ripple and roughness textures and
+approximate sky reflections. Its physical creek uses the base scene.
+
+DOGWALK (CC) Blender Foundation | studio.blender.org/dogwalk.

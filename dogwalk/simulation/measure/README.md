@@ -1,44 +1,34 @@
-# Reference measurements of the released game
+# Reference measurements for DOGWALK v1.0.4
 
-Scripts here measure the **original DOGWALK release** (v1.0.4, `DOGWALK.pck` sha256 `080dc628…`) so the
-native simulator scene has numbers to match. Each measurement runs the untouched release with the
-official Godot 4.4 runner, a fresh profile, and the input-only walking test
-(`simulation/walking_test.gd`). A measurement script is attached with `release_boot.gd --measure <script>`.
-It reads the game's own state and acts only through ordinary player input.
+The motion and image reference scripts run the released `DOGWALK.pck` in the official Godot 4.4 runner. A fresh profile and scripted player inputs define each route. An observer records state from the game. Separate scripts in this directory analyse captures and run comparisons in Isaac Sim. [Acceptance limits](../acceptance/limits.json)
 
-| Measurement | Files | What it produces |
-| --- | --- | --- |
-| Leash pull | `leash_reference.gd`, `leash_reference.py` | Per-tick leash length, the release's pull variables and both characters' motion. Summary: when the pull starts, when the leash is taut, steady pulling speeds, and how the pull ends. |
-| Picture variation | `render_variation.gd`, `render_variation.py` | The same moments captured at the release's DEFAULT and LOW shadow settings (and DEFAULT again as a noise floor). This is the allowance for "looks like DOGWALK". |
-| Shared | `image_metrics.py` | Colour error on the 0–255 scale: mean, 95th percentile, share of clearly different pixels. |
+| Measurement | Method and output |
+| --- | --- |
+| Leash pull | `leash_reference.gd` logs per-tick leash length, pull variables and actor motion. `leash_reference.py` identifies pull onset, tautness, steady speeds and release in `leash-summary.json`. |
+| Rendering variation | At the same game tick, `render_variation.gd` captures the default settings, low shadows, depth of field off, anti-aliasing off, and default again. `render_variation.py` writes per-view option effects and the repeated-default difference to `variation.json`. |
+| Pixel metrics | `image_metrics.py` reports mean absolute RGB error, the 95th percentile of per-pixel error and the fraction above its visibility threshold, on an 8-bit colour scale. |
+| Additional observations | `collision_reference.gd` records game collision settings. `dof_reference.gd` and `godot_cloud_reference.gd` inspect rendering. `turn_trial.py` measures wheel spin and chassis yaw in Isaac. |
 
-Unit tests: `python -m unittest discover simulation/measure` (they need numpy and Pillow).
+## Run a reference measurement
 
-## Running on a Windows machine with the game
+From the `dogwalk` source directory, set `DOGWALK_RUNNER` to the Windows Godot 4.4 executable and `DOGWALK_PACK` to the released game pack. Its SHA-256 is `080dc628cf641d7ec12fdd6fc9e20a1a11add647a0a0afdcf3b442365fb79af9`. Run these commands in PowerShell with a new output directory for each measurement.
 
-Each measurement writes only into a new folder of its own (`--out`). It reads the pinned pack and walking
-test from a build folder and never changes it. Example:
-
-```
-python leash_reference.py run --runner <official_reference.exe> --pack <build>\DOGWALK.pck ^
-    --scripts <folder with release_boot.gd and simulation\> --axes=-1,-0.25 --out <new folder>
+```powershell
+python simulation/measure/leash_reference.py run --runner "$env:DOGWALK_RUNNER" --pack "$env:DOGWALK_PACK" --scripts . --axes=-1,-0.25 --out leash-run
+python simulation/measure/render_variation.py run --runner "$env:DOGWALK_RUNNER" --pack "$env:DOGWALK_PACK" --scripts . --out picture-run
 ```
 
-Use the `--axes=...` form: a value starting with a minus sign is otherwise read as an option.
+`--scripts .` identifies the directory containing `release_boot.gd` and `simulation/`. Keep the equals sign for negative axes so the argument parser reads both coordinates as a value. Use the saved traces to recompute the summaries.
 
-## What the measurements established (2026-12-04)
+```sh
+python simulation/measure/leash_reference.py summarise leash-run/leash.jsonl
+python simulation/measure/render_variation.py compare picture-run
+```
 
-- **Leash.**
-  - The shipped scene sets the leash to **6.0 m**; the player script's default of 6.5 m is overridden.
-  - Pinda's dragging distance is 5.5 m. She is pulled once the leash passes threshold × 5.5 m: road 0.7, ground and ice 0.8, snow 0.9.
-  - The pull factor is `max((L/5.5 − threshold)/(1 − threshold), 0)`, uncapped above 1. It uses the **previous tick's** length L.
-  - The leash counts as taut from 5.25 m.
-  - Reference runs: the pull starts at 4.42 m on ground, and the leash is taut at 5.26 m. Two runs agree within 3 mm.
-- **Repeatability.**
-  - Headless runs with the dummy audio driver repeat almost exactly (within 3 mm).
-  - Windowed runs with live audio drift apart within minutes.
-  - So picture comparisons are always paired inside one run. Never compare across two runs.
-- **Display.** A remote session reports a virtual 1024×768 screen, and the game sizes its window to the screen. Picture captures therefore use a fixed 1280×720 offscreen view through the game's own camera.
+The analysis tests run from the same directory with `python -m unittest discover -s simulation/measure`. Use the scene-tools environment with NumPy, Pillow and the USD Python bindings. [Scene tool requirements](../../requirements.txt)
 
-Evidence lives in `build/native-gameplay-check/leash-reference/` and `build/native-gameplay-check/render-variation/`.
-The limits derived from these numbers are in `simulation/acceptance/limits.json`.
+## Recorded reference results
+
+The shipped scene sets the maximum leash length to **6.0 m**. Pinda’s dragging distance is 5.5 m. Pull begins when the previous tick’s leash length exceeds a surface-dependent fraction of that distance. The fractions are 0.7 on road, 0.8 on ground or ice and 0.9 on snow. The pull factor is `max((L / 5.5 − threshold) / (1 − threshold), 0)`. The game marks the leash taut at 5.25 m.
+
+Two headless reference runs with dummy audio registered pull onset on ground at 4.419 m and 4.416 m and tautness at 5.264 m in both runs. Independent windowed runs with live audio drifted in time. Image comparisons therefore use paired views at the same tick in one run. The reference camera renders at 1280 × 720 independently of the remote desktop resolution. Limits and retained holdout measurements are recorded by check ID. [Motion and image thresholds](../acceptance/limits.json)

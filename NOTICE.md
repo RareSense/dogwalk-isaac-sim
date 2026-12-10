@@ -1,40 +1,17 @@
-# Third-party material
+# Attribution and licences
 
-The MIT licence in `LICENSE` covers the code written for this project. It does not cover the material below.
+The MIT licence covers the conversion software and experiment scripts written for this project. The source tree, recorded media and downloadable scene contain material with different terms. [Project licence](LICENSE)
 
-## DOGWALK
+| Material | Credit and terms |
+| --- | --- |
+| DOGWALK art, animation and music | Blender Studio, (CC) Blender Foundation \| studio.blender.org/dogwalk. The publisher distributes the game assets under CC BY 4.0 and its scripts under MIT. Logos, associated trademarks and identified third-party material are excluded from the CC grant. [Publisher’s terms](https://blenderstudio.itch.io/dogwalk) · [Source-bundle exclusions](https://github.com/nikitalita/DOGWALK/blob/34c527e59939fd40d315144aabe5127a571d8e71/LISCENCE.md) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Project videos and figures | The two logs and accompanying figures show original game footage and renders of the adapted scene. The videos use Max de Kroon’s DOGWALK soundtrack, with layer selection, crossfades and level adjustments. The underlying game material retains the attribution above. [Log 01](media/dogwalk-log01.mp4) · [Log 02](media/dogwalk-log02.mp4) |
+| Clearpath Jackal | The Jackal model used in Log 02 is from NVIDIA’s Isaac Sim asset library. Clearpath Robotics distributes it under BSD-3-Clause. The source exporter retrieves it with its licence. The public gate ZIP includes the model and the notice at `scene/robots/jackal/LICENSE`. [Model retrieval code](dogwalk/rover_world.py) |
+| Godot runtime | The player builder adapts Godot 4.4-stable. Built players must retain the Godot licence and applicable third-party notices. [Godot licence](https://github.com/godotengine/godot/blob/4.4-stable/LICENSE.txt) · [Third-party notices](https://github.com/godotengine/godot/blob/4.4-stable/COPYRIGHT.txt) |
+| Simulator installations | Install NVIDIA Isaac Sim under NVIDIA’s terms. MuJoCo is distributed separately under Apache-2.0. [Isaac Sim](https://developer.nvidia.com/isaac/sim) · [MuJoCo licence](https://github.com/google-deepmind/mujoco/blob/main/LICENSE) |
 
-Game, artwork, animation and music by Blender Studio.
+## Downloadable scene
 
-**(CC) Blender Foundation | studio.blender.org/dogwalk**
+The Log 02 release contains an adaptation of DOGWALK art to OpenUSD with additional collision geometry, joint drives, physics materials, a robot and sensors. The ZIP includes the upstream DOGWALK notice in `licences/DOGWALK.md`, the Jackal licence and the MIT licence for the project scripts. Preserve applicable credits and notices and identify modifications when redistributing the scene. The original game pack and simulator runtimes are separate distributions. [Log 02 gate release](https://github.com/RareSense/dogwalk-isaac-sim/releases/tag/log02-gate)
 
-- Assets: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
-- Scripts: MIT
-- Logos and trademarks, including the Blender and DOGWALK logos, are excluded from the Creative Commons licence.
-- Source and downloads: https://blenderstudio.itch.io/dogwalk
-
-Apart from the footage and music in the log videos (below), this repository contains no DOGWALK assets. The scripts read them from the released game (v1.0.4) and from its published source. A scene produced by these scripts is an adaptation of the game's assets. If you share one, keep the credit line above and state what was changed: conversion to OpenUSD, added collision, joints, physics materials, a robot and sensors.
-
-Some scripts here run inside the game and call its GDScript classes. They are written for this project and do not copy the game's code.
-
-## Log videos
-
-`media/dogwalk-log01.mp4` and `media/dogwalk-log02.mp4` show footage of the game and of its world rebuilt in Isaac Sim, and use the game's soundtrack, composed by Max de Kroon. Both are used under CC BY 4.0 with the credit line above. Changes to the music: selection of layers, crossfades and level.
-
-## Clearpath Jackal
-
-The robot model in log 02 is the Clearpath Jackal from NVIDIA Isaac Sim's asset library, released by Clearpath Robotics under the BSD 3-Clause licence. `rover_world.py` downloads the model together with its licence file into the build folder. No robot files are included here; the log 02 video shows renders of the model.
-
-## Godot Engine
-
-The embedded game runtime in `dogwalk/standalone/engine` is built from the Godot Engine 4.4-stable source, which is distributed under the MIT licence by its contributors. Godot's licence and third-party notices apply to any binary built from it.
-
-## NVIDIA Isaac Sim
-
-Isaac Sim is NVIDIA's software and is used under NVIDIA's own licence terms. It is not included here.
-
-## MuJoCo
-
-`pond_trial.py` and `gate_trial_mujoco.py` use MuJoCo, which is distributed under the Apache License 2.0 and installed separately. It is not included here.
-
-This is an independent project. It is not affiliated with or endorsed by Blender Studio, Clearpath or NVIDIA.
+DOGWALK (CC) Blender Foundation | studio.blender.org/dogwalk. This project is independent of Blender Studio, Clearpath Robotics and NVIDIA.

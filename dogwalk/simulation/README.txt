@@ -1,57 +1,57 @@
-DOGWALK simulation scene
+DOGWALK native simulation scene
 
-Extract the entire folder. In Isaac Sim, use File > Open, select DOGWALK-Simulation.usda
-and press Play on the timeline. All physical bodies, joints, the camera, materials and
-character motion are in the USD layers. You can place your own robot in the map.
+This guide applies to the scene produced by simulation/build_scene.py. The
+published Log 02 gate ZIP has its own README and two entry files,
+Gate-blocked.usda and Gate-clear.usda.
 
-On the project RTX laptop, Open DOGWALK Simulation.cmd also adds keyboard controls.
-Press Play, then hold I or K to drive the rover and J or L to turn. Press G to open or
-close the gate and V to switch between the clearing and the rover's front camera.
-With a different installation, set ISAAC_PYTHON to its Isaac Python executable.
+Opening the scene
 
-The original forest, pond and props use metre-scale Z-up coordinates. Snow and ice
-have separate colliders and friction materials. The branch, tennis ball, cone and
-shovel are dynamic bodies. The gate is a driven revolute joint. Its target position
-on /World/GateHinge is 0 degrees closed and -90 degrees open. The four rover wheels
-are driven by the angular drives under /World/Rover/Axles, in degrees per second.
-The USD camera at /World/Rover/Base/FrontCamera supports Isaac RGB and metric depth.
-The opening has eight seconds of original dog, child and leash animation. The dog
-and child have matching kinematic colliders. Their last pose holds after the clip.
-Select ChildFace or DogFace in the viewport camera menu for an animated close-up.
+Extract the generated scene archive. Keep the USD layers, textures and assets
+together. In Isaac Sim 6.2, choose File > Open, select DOGWALK-Simulation.usda
+and press Play. The scene uses metres and a Z-up coordinate system.
 
-The native materials adapt the original paper colour maps, cutouts and normal maps to
-USD lighting. The game's quests, dog controls, audio, dynamic footprints and Godot
-screen effects are available in the separate playable edition. Mass, friction and gate
-motor settings in this scene are estimates for simulation.
+For keyboard control on Windows, set ISAAC_PYTHON to the Python executable for
+your Isaac Sim installation. Run "Open DOGWALK Simulation.cmd", start the
+timeline and focus the viewport. I/K drive forward and backward, J/L steer,
+G toggles the gate and V switches between the scene and front cameras.
 
-To check native dynamics and write RGB plus depth arrays on a compatible Isaac 6.2
-installation, run Open DOGWALK Simulation.cmd --verify result-folder.
+Bodies, sensors and animation
 
-Original game and artwork (CC) Blender Foundation | studio.blender.org/dogwalk
-Source and licence details are in upstream-license.md. The conversion adds USD layers,
-physical behaviours and robotics sensors.
+The gate hinge is /World/GateHinge. Its angular drive targets 0 degrees closed
+and -90 degrees open. The vehicle is under /World/Rover. On Jackal the front
+camera is /World/Rover/base_link/FrontCamera. On the Log 01 rover it is
+/World/Rover/Base/FrontCamera. The camera supports colour and metric depth.
+The four wheel joints accept angular drive targets in degrees per second.
 
-World physics and source inventory
+The first eight seconds contain sampled poses of the child, dog and leash.
+Kinematic colliders follow the characters, which then hold their last pose.
+The distance joint between the collar and handle has a 6.0 m maximum length.
+The drawn cord follows the sampled animation. The game-coupled player runs the
+original controls, quests and audio.
 
-Open physics/coverage.json for the counts and assumptions for this exact release.
-Unpack physics/objects.csv.gz for an object-by-object register with original game
-paths, physical assignments, material profiles, positions, and native USD paths.
-The colliders, bodies and joints, original game regions, source placements and
-unused source library assets have companion registers in the same directory.
+Snow and ice are rigid contact surfaces with separate friction materials.
+Loose props and logs have assigned masses. The latch and shovel slide, and
+the loose fence plank pivots about its nail. Wildlife has moving collision
+proxies. Vegetation and water detection regions report overlaps in the base
+scene. The Log 02 player adds plant collisions and optional water forces.
+Masses, friction and drive settings are simulation parameters.
 
-The birdhouses, rocks, mushrooms, signs and wooden structures have solid contacts.
-Leaves, undergrowth and creek water have pass-through detection regions. The
-original light, music and interaction regions are addressable as native triggers.
-The creek surface does not apply buoyancy. Snow and ice are rigid surfaces.
-Fallen logs, burned wood and charcoal are individual movable bodies. The plank
-uses the game's animated nail pivot and travel; the gate pin and shovel slide.
-The dog's collar and handle are joined with the game's 6.5 m leash limit. The
-displayed cord uses the opening animation. Birds and fish have moving physical
-proxies. Facial details, clothing and paws share the corresponding body contacts.
-Enable /World/StoryProps and select an individual template for the ending camera
-or treats. Place a chosen template at the desired pose before pressing Play.
+Inventory and verification
 
-For the native world checks, run verify_world.py with Isaac's Python executable.
-It probes static contact shapes in the solver, moves through grass, drops loose
-wood and charcoal, measures mechanism travel and tests the leash under load.
-Its JSON output lists the shape paths and measured results.
+In the generated scene folder, physics/coverage.json records the counts and
+assumptions for that build. physics/objects.csv.gz maps game object paths to
+USD geometry, materials and contact shapes. physics/game-regions.csv.gz lists
+the game's collision and detection regions. The same folder contains the
+body, joint and source-placement inventories.
+
+Run the following from the extracted scene folder in Windows PowerShell.
+
+    & ".\Open DOGWALK Simulation.cmd" --verify result-folder
+    & $env:ISAAC_PYTHON verify_world.py DOGWALK-Simulation.usda
+
+The first command writes sensor images, depth arrays and test results. The
+second prints DOGWALK_WORLD_TESTS followed by JSON with collision hits,
+registered bodies, mechanism travel and the leash extension test.
+
+DOGWALK (CC) Blender Foundation | studio.blender.org/dogwalk.
+See upstream-license.md in the generated package for asset attribution.

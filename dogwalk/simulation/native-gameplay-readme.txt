@@ -1,20 +1,66 @@
-DOGWALK native gameplay candidate
+DOGWALK native story player
 
-Extract the whole archive on the Windows RTX machine. Open "Open DOGWALK Native Gameplay.cmd". The launcher reads the supplied Isaac 6.2 installation or ISAAC_PYTHON. Use the original mouse or gamepad controls in the DOGWALK window. Game saves and settings use a player profile under LocalAppData/RareSense/DOGWALK. The native scene can be inspected from a second Isaac camera.
+These instructions apply to the assembled Windows story player. Isaac Sim
+renders the scene and simulates robot contact. The released DOGWALK pack runs
+the character controllers, quests, camera decisions, audio, menus and credits.
+The public Log 02 gate preview uses two USD files and runs independently.
 
-Isaac renders the world, characters and live contact geometry. The released DOGWALK pack runs its controllers, audio, camera decisions, HUD, menus and credits. The base scene remains independently usable in the DOGWALK-Simulation directory.
+Launch and inspect
 
-The picture uses the release's look by default: its paper materials with their details and darkening, its colour grade and depth of field, and its sky in reflections. On the RTX laptop this costs about 30 ms of GPU time per frame. To see the scene as built with RTX's own tone mapping, pass --paper-materials built --grade rtx --no-negative-lights --sky built. --setting KEY=VALUE changes a Kit setting.
+Extract the player archive, set ISAAC_PYTHON to the Python executable from
+Isaac Sim 6.2 and run "Open DOGWALK Native Gameplay.cmd". Use a mouse or
+gamepad in the DOGWALK window. Normal play uses the RareSense/DOGWALK profile
+under LocalAppData. Automated checks use a separate profile.
 
-A robot can share the game's world. --robot keeps the scene's Clearpath Jackal live in it: PhysX drives it, the game's characters push it, and bushes, rocks and the gate stop it as they stop Pinda. --robot-start X,Y,Z,YAW places it and --robot-route drives it from a list of legs. For the gate test, --physical-gate --robot-start gate-swing --robot-route gate-blocking parks it where the gate opens: the leaf stops against it, the release holds Pinda, and after four seconds the robot turns back along the fence and drives off, ahead or back, whichever way is clear, and the story continues. --water makes the creeks act as water on the robot: it floats and the current carries it. The robot drives as the real Jackal does: Clearpath's controller setting (wheel separation x1.5; --controller-multiplier to change it) and PhysX's PGS solver, with which its wheels' scrub follows Coulomb friction, so a turn on the spot reaches about 97% of the command (--physx-solver TGS for the solver the scene was built with). The lidar scans without drawing its rays (--lidar-lines to draw them). To film the robot, add --film-robot to a walking check: a camera that follows it (--film-offset BACK,SIDE,UP, or --film-view fixed), its own camera and depth, and the player's picture are each written at game speed (--film-ticks), with every frame's measurements in film.jsonl; --stop-after SECONDS ends the run early.
+Open DOGWALK-Simulation/pond-preview/DOGWALK-World.usda to inspect the same
+editable map. This player requires that layer. The base layer is
+DOGWALK-Simulation/DOGWALK-Simulation.usda.
+The pond preview animates three creek reaches. The story player follows the
+game clock, including pauses.
 
-To run an input-only walking check, pass --check east, --check west, --check mouse, --check story-route or --check alternate to the launcher. The mouse route uses relative pointer movement, left click, Enter and Escape. The two story routes follow the credits through the next New Game. --headless runs the check without the Isaac player window. --output accepts an empty evidence folder. Checks use a separate profile and log the input events, native camera frames, depth and gameplay state. Candidate hashes are in candidate.json.
+Robot and gate
 
-This package is under evaluation for game parity. The current evidence and sign-off state are in the project checklist. Original DOGWALK artwork (CC) Blender Foundation. See upstream-license.md and runtime for the publisher and engine notices.
+Pass --robot to enable the scene's Clearpath Jackal. The characters can push
+the vehicle through their kinematic colliders. The hinged gate can respond to
+robot contact when --physical-gate is active. From the extracted player folder
+in Windows PowerShell, run the automated gate sequence.
 
-Add --record to a walking check to capture the presented native view with the original game mix. FFmpeg must be on PATH for recording. Native-gameplay.mp4 uses presentation time. Presentation.csv records the source tick shown in every frame. The source, native, and player PNGs with the same stem capture the two renderers at the same controller tick.
+    & ".\Open DOGWALK Native Gameplay.cmd" --check story-route --robot --physical-gate --robot-start gate-swing --robot-route gate-blocking
 
-For a moving side-by-side comparison, add --compare-seconds 45 53. Original-and-isaac.mp4 shows both renderers at game speed, with one frame for each three physics ticks. Comparison.json lists every captured tick.
+The robot starts in the gate's swing. When the child has waited for about four
+seconds, the scripted route drives the robot clear. For another start pose
+use --robot-start=X,Y,Z,YAW (metres and degrees). --robot-route also accepts a
+JSON route file. Use --water to enable buoyancy, drag and current forces.
+The Log 02 controller used a wheel-separation multiplier of 1.5 with the PhysX
+PGS solver. --controller-multiplier and --physx-solver select these settings.
+--lidar-lines draws the sensor rays.
 
+Checks and recording
 
-Open DOGWALK-Simulation/pond-preview/DOGWALK-World.usda directly in Isaac for the editable robotics scene with the painted pond and all three moving creeks. The standalone scene steps the creek material on the release’s 60 Hz schedule. In play, the three reaches follow the live game clock, including pauses. The normal player opens this same scene for gameplay.
+--check selects an input route, including east, west, mouse, story-route and
+alternate. The two full story routes continue through the credits and into
+the next New Game. --headless runs the check without the Isaac player window.
+Give --output a new or empty folder. candidate.json identifies the package
+used for a run. The fidelity workbook lists the evidence for each check.
+
+Put FFmpeg on PATH for video recording. The walking checks accept the following options.
+
+    --record                  Gameplay video with audio and presentation timing
+    --compare-seconds 45 53   Paired game and Isaac views over a game-time window
+    --robot --film-robot      Robot views, depth and per-frame measurements
+    --stop-after SECONDS      End the run at a specified game time
+
+Recording writes native-gameplay.mp4 and presentation.csv. Comparisons write
+original-and-isaac.mp4 and comparison.json. Matching source, native and
+player images share the same game tick. The robot recording includes
+film.jsonl. --film-view, --film-offset and --film-ticks control its camera
+and sampling interval.
+
+The default appearance uses the release's paper materials, colour grade,
+depth of field and sky reflections. For a comparison using the built-stage
+materials and RTX tone mapping, pass
+--paper-materials built --grade rtx --no-negative-lights --sky built.
+--setting KEY=VALUE overrides a Kit setting.
+
+DOGWALK (CC) Blender Foundation | studio.blender.org/dogwalk.
+The assembled package includes upstream-license.md and the runtime notices.

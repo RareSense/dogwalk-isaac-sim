@@ -1,9 +1,13 @@
 cff-version: 1.2.0
-message: "If you use this work, please cite it as below."
+message: "Please cite this software when using the DOGWALK conversion, gate experiment or scene."
 title: "DOGWALK in Isaac Sim: a released game's world as a robot-simulation scene"
 type: software
 authors:
   - family-names: Noor
     given-names: Nimra
+version: "log02-gate"
 date-released: 2026-12-10
+commit: "66611274f917ce581c6b010d0ee16b843e8771ed"
+repository-code: "https://github.com/RareSense/dogwalk-isaac-sim"
+url: "https://github.com/RareSense/dogwalk-isaac-sim/releases/tag/log02-gate"
 license: MIT

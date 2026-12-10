@@ -34,22 +34,20 @@ def main():
             archive.add(HERE / script, arcname="bridge/" + script)
         archive.add(BUILD / "pond-trials.json", arcname="bridge/build/pond-trials.json")
         add_bytes(archive, "README.txt", (
-            "DOGWALK for robotics\n\n"
-            "Extract the entire folder. Open DOGWALK-interactive.usdc in Isaac Sim for the starting scene. "
-            "The robot is a Clearpath Jackal (NVIDIA Isaac Sim robot library, BSD-3, see robots/jackal/LICENSE). "
-            "Its camera is /World/Rover/base_link/FrontCamera.\n\n"
-            "To play the original game with the live robot on the same machine, install Blender Studio's "
-            "released DOGWALK v1.0.4 for your platform and Isaac Sim. The reference solver uses Isaac Sim 6.2. "
-            "Set DOGWALK_BIN to the full path of the game executable. Set DOGWALK_ISAAC_PYTHON to the full "
-            "path of the Python executable in the working Isaac environment. Launch from this directory with "
-            "python bridge/live_view.py. A separate solver machine can be used by setting DOGWALK_SOLVER to a "
-            "launcher that transports its standard streams and leaving DOGWALK_ISAAC_PYTHON unset.\n\n"
-            "Select New Game or Continue. Use the original dog controls, I/K for the rover's wheels, J/L to turn "
-            "and V for its colour camera. Add --record-episode my-drive.jsonl.gz to save actions and sensors. "
-            "Use --check-quests to run the checkpoint test through the start of the credits.\n\n"
-            "The released game draws the paper artwork and runs the story and audio. The standalone USD scene "
-            "uses preview materials. Moving story objects follow the game. Snow and ice friction are estimates.\n\n"
-            "Original game and attribution: https://blenderstudio.itch.io/dogwalk\n"
+            "DOGWALK interactive scene and game bridge\n\n"
+            "Extract the archive and open DOGWALK-interactive.usdc in Isaac Sim 6.2. The front camera is "
+            "/World/Rover/base_link/FrontCamera on the default Jackal and /World/Rover/Base/FrontCamera "
+            "on the Log 01 rover. The USD scene uses preview materials and estimated snow and ice friction.\n\n"
+            "To run the story, install DOGWALK v1.0.4. Set DOGWALK_BIN to its executable and "
+            "DOGWALK_ISAAC_PYTHON to the Isaac Python executable. From the extracted directory run "
+            "python bridge/live_view.py. For a remote solver, unset DOGWALK_ISAAC_PYTHON and set "
+            "DOGWALK_SOLVER to the launcher that carries the solver's standard input and output.\n\n"
+            "Select New Game or Continue. The game controls the dog, renders the view and plays the audio. "
+            "I/K drive the robot, J/L steer and V toggles its colour camera. Add --record-episode "
+            "my-drive.jsonl.gz to save actions and observations, or --check-quests to run the story "
+            "checkpoint test through the beginning of the credits.\n\n"
+            "DOGWALK (CC) Blender Foundation | studio.blender.org/dogwalk. See upstream-license.md. "
+            "Jackal builds include Clearpath Robotics' BSD-3-Clause notice in robots/jackal/LICENSE.\n"
         ).encode("utf-8"))
         for texture in sorted((BUILD / "textures").glob("*")):
             with Image.open(texture) as image:
