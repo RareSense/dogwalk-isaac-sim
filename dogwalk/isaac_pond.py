@@ -26,6 +26,8 @@ from omni.physx import get_physx_interface, get_physx_scene_query_interface, get
 from omni.physx.bindings._physx import SETTING_UPDATE_TO_USD
 from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics, UsdShade, UsdUtils
 
+import robots
+
 
 def check():
     stage = Usd.Stage.Open(str(folder / "DOGWALK.usdc"))
@@ -134,7 +136,12 @@ def check():
                                  "clearance_width_m": .52, "checked_stations": 65}}
 
 
+# The original trial drove the rover's 0.105 m wheels at 21 rad/s. Slower robots drive at their own top speed.
+TRIAL_SPEED_M_S = 21.0 * 0.105
+
+
 def drive_rover():
+    """Drive the stage's robot over snow onto the pond, cut the drives at the brake line and measure the slide."""
     stage = Usd.Stage.Open(str(folder / "DOGWALK-rover.usda"))
     stage.SetEditTarget(stage.GetSessionLayer())
     cache = UsdUtils.StageCache.Get()
@@ -144,10 +151,13 @@ def drive_rover():
     scene.CreateBroadphaseTypeAttr("MBP")
     scene.CreateEnableSceneQuerySupportAttr(True)
     config = json.loads((folder / "pond-trials.json").read_text())
-    motors = [UsdPhysics.DriveAPI(p, "angular").GetTargetVelocityAttr()
-              for p in stage.GetPrimAtPath("/World/Rover/Axles").GetChildren()]
-    if len(motors) != 4:
-        raise RuntimeError("Expected four driven wheels")
+    robot = robots.on_stage(stage)
+    motors = [UsdPhysics.DriveAPI(stage.GetPrimAtPath(joint), "angular").GetTargetVelocityAttr()
+              for joint in robot.wheel_joints]
+    if len(motors) != 4 or not all(motors):
+        raise RuntimeError(f"Expected four driven wheels on the {robot.title}")
+    approach_speed = min(TRIAL_SPEED_M_S, robot.max_wheel_speed * robot.wheel_radius_m)
+    start_height = None
     solver = get_physx_simulation_interface()
     solver.attach_stage(sid)
     previous = None
@@ -159,21 +169,25 @@ def drive_rover():
         for i in range(6000):
             if i == 120:
                 for motor in motors:
-                    motor.Set(math.degrees(21.))
+                    motor.Set(math.degrees(approach_speed / robot.wheel_radius_m))
             solver.simulate(dt, i*dt)
             solver.fetch_results()
-            pose = get_physx_interface().get_rigidbody_transformation("/World/Rover/Base")
+            pose = get_physx_interface().get_rigidbody_transformation(robot.base)
             if not pose["ret_val"]:
-                raise RuntimeError("Rover chassis missing in native solver")
+                raise RuntimeError(f"{robot.title} chassis missing in native solver")
             x, y, z = map(float, pose["position"])
             qx, qy, qz, qw = map(float, pose["rotation"])
             speed = math.hypot(x-previous[0], y-previous[1]) / dt if previous else 0.
             previous = (x, y)
-            if not .07 < z < .23:
-                raise RuntimeError(f"Rover left the floor at {(x,y,z)}")
+            if i == 119:  # settled on its wheels, just before the drives start
+                start_height = z
+            if start_height is not None and abs(z - start_height) > .08:
+                raise RuntimeError(f"{robot.title} left the floor at {(x,y,z)}")
             at_line = brake is None and y <= config["cone_xyz"][1]+8.
             if i % 4 == 0 or at_line:
-                hit = get_physx_scene_query_interface().raycast_closest((x+.24,y,z+.25),(0.,0.,-1.),.65)
+                ahead, left, up = robot.ground_probe
+                probe = Gf.Vec3d(x, y, z) + Gf.Rotation(Gf.Quatd(qw, qx, qy, qz)).TransformDir(Gf.Vec3d(ahead, left, up))
+                hit = get_physx_scene_query_interface().raycast_closest(tuple(probe),(0.,0.,-1.),.65)
                 surface_path = str(hit.get("collision", ""))
                 label = surface_path.rsplit("/", 1)[-1] if surface_path.startswith("/World/Ground/") else ""
                 if label:
@@ -197,7 +211,8 @@ def drive_rover():
         dist = math.hypot(x-brake["xyz"][0], y-brake["xyz"][1])
         return {"source_revision": config["source_revision"], "simulator": "NVIDIA Isaac Sim " + importlib.metadata.version("isaacsim"),
                 "cone_xyz": config["cone_xyz"], "start_xyz": config["start_xyz"], "brake": brake, "approach": approach,
-                "surface_label_source": "PhysX ray immediately beside rover", "robot": "Four driven revolute wheels",
+                "surface_label_source": "PhysX ray just ahead of the robot along its heading",
+                "robot": robot.title, "approach_speed_m_s": approach_speed,
                 "runs": {"ice": {"trajectory": coast, "end": coast[-1], "braking_distance_m": round(dist,4),
                                  "stop_time_s": round(coast[-1]["t"]-brake["t"],3)}}}
     finally:

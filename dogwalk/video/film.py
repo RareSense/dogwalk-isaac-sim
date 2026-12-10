@@ -148,6 +148,9 @@ class Take:
         return plane, fwd, np.array([fwd[1], -fwd[0], 0.0])
 
     def place_rover(self, start, forward):
+        # This tool films the original experimental rover (rover_world.py --robot rover).
+        if not self.P("/World/Rover/Axles"):
+            raise RuntimeError("film.py films the original rover: build the stage with rover_world.py --robot rover")
         root = "/World/Rover"; base = root + "/Base"
         old = self.P(base).GetAttribute("xformOp:translate").Get()
         face = self.P(base).GetAttribute("xformOp:orient").Get().Transform(Gf.Vec3f(1, 0, 0))

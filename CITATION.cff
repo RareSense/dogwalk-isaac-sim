@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use this work, please cite it as below."
-title: "DOGWALK in Isaac Sim: converting a released game into a robot-simulation scene"
+title: "DOGWALK in Isaac Sim: a released game's world as a robot-simulation scene"
 type: software
 authors:
   - family-names: Noor
     given-names: Nimra
-date-released: 2026-12-04
+date-released: 2026-12-10
 license: MIT

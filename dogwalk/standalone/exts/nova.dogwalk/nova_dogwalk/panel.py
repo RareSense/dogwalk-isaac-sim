@@ -46,9 +46,16 @@ class GamePanel:
         capsule.restype = ctypes.py_object
         capsule.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
         self.backing.append(pixels)
+        # Updating the provider marks the image dirty; the window redraws it on its next UI pass.
+        # Forcing a synchronous draw here (prepare_draw plus invalidate_raster) stalled the loop for
+        # about 44 ms per frame while the GPU was busy with the RTX render.
         self.provider.set_raw_bytes_data(capsule(ctypes.cast(buf, ctypes.c_void_p), None, None), [width, height])
-        self.image.prepare_draw(width, height)
-        self.window.frame.invalidate_raster()
+
+    def present_gpu(self, pointer, size):
+        """Show an RGBA8 picture that is already in GPU memory (simulation/gpu_present.py). The caller
+        keeps the buffer alive and unchanged until the next frame is presented."""
+        self.size = tuple(size)
+        self.provider.set_bytes_data_from_gpu(pointer, list(size))
 
     def hover(self, state):
         self.hovered = state
@@ -83,7 +90,12 @@ class GamePanel:
                         scale = min(self.image.computed_width/self.size[0],self.image.computed_height/self.size[1])
                         scale *= ui.Workspace.get_dpi_scale()
                         if scale > 0:
-                            self.emit({"kind":"relative","dx":(x-px)/(scale*self.size[0]),"dy":(y-py)/(scale*self.size[1])})
+                            # dx/dy: the move as a fraction of the shown picture (the game's viewport motion).
+                            # screen_dx/dy: the same move in screen pixels, which the release steers by
+                            # (input_controller.gd: screen_relative / 1920 x 2 x sensitivity), so the mouse
+                            # feels the same however large the panel is.
+                            self.emit({"kind":"relative","dx":(x-px)/(scale*self.size[0]),"dy":(y-py)/(scale*self.size[1]),
+                                       "screen_dx":x-px,"screen_dy":y-py})
                 self.last_relative = x,y
                 return
         if not self.hovered or not self.window.focused:
@@ -157,11 +169,13 @@ class GamePanel:
         return False
 
     def focus_changed(self, focused):
+        """Losing focus lets go of everything the game holds: the pointer (until the next click in the
+        panel), any pressed mouse buttons (released where the pointer last was) and any pressed keys."""
         if not focused:
+            u,v = self.last_mouse or (.5,.5)  # read before release_pointer() forgets it
             self.pointer_armed = False
             self.release_pointer()
             for button in tuple(self.mouse_buttons):
-                u,v = self.last_mouse or (.5,.5)
                 self.emit({"kind":"button","button":button+1,"pressed":False,"x":u,"y":v})
             self.mouse_buttons.clear()
             self.emit({"kind":"release"})

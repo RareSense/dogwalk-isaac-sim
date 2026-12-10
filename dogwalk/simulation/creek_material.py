@@ -48,6 +48,11 @@ def build(scene, source):
     UsdGeom.SetStageUpAxis(stage, UsdGeom.GetStageUpAxis(base))
     UsdGeom.SetStageMetersPerUnit(stage, UsdGeom.GetStageMetersPerUnit(base))
     layer.customLayerData = base.GetRootLayer().customLayerData
+    if __package__:
+        from .world_physics import author_south_bank_rock
+    else:
+        from world_physics import author_south_bank_rock
+    author_south_bank_rock(stage)
 
     creek = stage.GetPrimAtPath("/World/Environment/SL_world_creek_0")
     creek.SetInstanceable(False)
@@ -93,6 +98,9 @@ def build(scene, source):
     reflection.CreateIdAttr("UsdUVTexture")
     reflection.CreateInput("file", types.Asset).Set(Sdf.AssetPath("./textures/water-sky.png"))
     reflection.CreateInput("sourceColorSpace", types.Token).Set("sRGB")
+    # Match the brightness of the reflected sky measured in the released creek.
+    reflection.CreateInput("scale", types.Float4).Set(Gf.Vec4f(0.32, 0.25, 0.30, 1.0))
+    reflection.CreateInput("bias", types.Float4).Set(Gf.Vec4f(0.021, 0.020, 0.045, 0.0))
     reflection.CreateInput("wrapS", types.Token).Set("repeat")
     reflection.CreateInput("wrapT", types.Token).Set("repeat")
     reflection.CreateInput("st", types.Float2).ConnectToSource(moving_uv)

@@ -18,15 +18,13 @@ from character_stage import CharacterModels, check_character_parts
 from simulation.character_animation import write_pose_animation
 from export_world import Exporter, T
 from game_world import BUILD, UPSTREAM, GameWorld, Z_UP
-from isaac_objects import ITEMS, usd_matrix, vec3_array, z_up_transform
+from isaac_objects import ITEMS, usd_matrix, z_up_transform
+from simulation.contact_materials import CONTACT, contact_material
 
 OUT = BUILD / "native-scene"
 STAGE = "DOGWALK-Simulation.usda"
 GATE = "/World/Environment/SE_fence_4/SL_fence_props_7/PR_fence_gate_1"
 LIVE = "/World/LiveObjects/"
-# Effective coefficients for these simulated surfaces, not physical measurements.
-CONTACT = {"wood":(.60,.45,.10), "stone":(.75,.60,.05), "plastic":(.52,.40,.12),
-           "metal":(.48,.32,.10), "felt":(.65,.50,.60)}
 ASSET_CLASSES = {
     "bird_houses":("birdhouse","wood"), "boulders":("rock","stone"), "bushes":("bush",None),
     "fence_parts":("fence","wood"), "pine_tree_alpha":("tree","wood"), "roots":("root","wood"),
@@ -117,17 +115,6 @@ def label(prim, name):
     UsdSemantics.LabelsAPI.Apply(prim, "class").CreateLabelsAttr([name])
 
 
-def contact_material(stage, path, kind):
-    mat = UsdShade.Material.Define(stage, path)
-    material = UsdPhysics.MaterialAPI.Apply(mat.GetPrim())
-    static, dynamic, bounce = CONTACT[kind]
-    material.CreateStaticFrictionAttr(static)
-    material.CreateDynamicFrictionAttr(dynamic)
-    material.CreateRestitutionAttr(bounce)
-    mat.GetPrim().SetCustomDataByKey("provenance", "Assumed effective " + kind + " contact parameters")
-    return mat
-
-
 def asset_properties():
     for path in (OUT/"assets").glob("*.usdc"):
         stage = Usd.Stage.Open(str(path))
@@ -182,54 +169,9 @@ def movable_items(stage):
 
 
 def gate(stage):
-    root = stage.GetRootLayer()
-    leaf_path = LIVE + "gate/GEO_fence_gate"
-    leaf = stage.GetPrimAtPath(leaf_path)
-    leaf_matrix = UsdGeom.XformCache().GetLocalToWorldTransform(leaf)
-    hinge = leaf_matrix.ExtractTranslation()
-    body(leaf, 7.)
-    label(leaf, "gate")
-    original = stage.GetPrimAtPath(GATE + "/COL_collision_primitive_CLOSED_1/Shape")
-    source_matrix = UsdGeom.XformCache().GetLocalToWorldTransform(original)
-    proxy = UsdGeom.Cube.Define(stage, leaf_path + "/Collision")
-    proxy.CreateSizeAttr(UsdGeom.Cube(original).GetSizeAttr().Get())
-    proxy.AddTransformOp().Set(source_matrix * leaf_matrix.GetInverse())
-    proxy.CreateVisibilityAttr("invisible")
-    UsdPhysics.CollisionAPI.Apply(proxy.GetPrim())
-    UsdShade.MaterialBindingAPI.Apply(proxy.GetPrim()).Bind(
-        UsdShade.Material.Get(stage, "/World/Materials/wood"), materialPurpose="physics")
-    for name in ("COL_collision_primitive_CLOSED_1", "COL_collision_primitive_OPEN_2"):
-        stage.GetPrimAtPath(GATE + "/" + name).SetActive(False)
-    lock = stage.GetPrimAtPath(LIVE + "gate/GEO_gate_lock")
-    target = leaf.GetPath().AppendChild("Latch")
-    spec = next(s for s in lock.GetPrimStack() if s.specifier == Sdf.SpecifierDef)
-    Sdf.CopySpec(spec.layer, spec.path, root, target)
-    lock_xform = UsdGeom.XformCache().GetLocalToWorldTransform(lock)
-    UsdGeom.Xformable(stage.GetPrimAtPath(target)).GetOrderedXformOps()[0].Set(lock_xform * leaf_matrix.GetInverse())
-    lock.SetActive(False)
-    joint = UsdPhysics.RevoluteJoint.Define(stage, "/World/GateHinge")
-    joint.CreateBody1Rel().SetTargets([leaf.GetPath()])
-    joint.CreateLocalPos0Attr(Gf.Vec3f(hinge))
-    joint.CreateLocalRot0Attr(Gf.Quatf(leaf_matrix.ExtractRotationQuat()))
-    joint.CreateAxisAttr("Z")
-    joint.CreateLowerLimitAttr(-94.)
-    joint.CreateUpperLimitAttr(1.)
-    drive = UsdPhysics.DriveAPI.Apply(joint.GetPrim(), "angular")
-    drive.CreateTypeAttr("force")
-    drive.CreateStiffnessAttr(8.)
-    drive.CreateDampingAttr(1.4)
-    drive.CreateMaxForceAttr(220.)
-    drive.CreateTargetPositionAttr(0.)
-    joint.GetPrim().SetDocumentation("Target position 0 degrees closes the gate. -90 degrees opens it.")
-    centre = source_matrix.ExtractTranslation()
-    centre[2] = .34
-    direction = leaf_matrix.TransformDir(Gf.Vec3d(0,-1,0)).GetNormalized()
-    probe = UsdGeom.Xform.Define(stage, "/World/GateProbe")
-    probe.AddTranslateOp().Set(centre - .9 * direction)
-    probe.GetPrim().CreateAttribute("dogwalk:direction", T.Double3).Set(direction)
-    # Keep the leaf from colliding with its own hinge post at the pivot.
-    UsdPhysics.FilteredPairsAPI.Apply(leaf).CreateFilteredPairsRel().SetTargets([
-        GATE + "/LI_fence_pole_01_12/COL_collision_primitive_006_1/Shape"])
+    """The released gate as a hinged rigid leaf (shared with the live story runtime)."""
+    from simulation import gate_mechanism
+    gate_mechanism.author(stage)
 
 
 def camera_matrix(values):
@@ -355,6 +297,9 @@ def main():
     asset_properties()
     for name in ("DOGWALK-rover.usda", "DOGWALK-interactive.usdc"):
         shutil.copy2(BUILD / name, OUT / name)
+    # Library robots (and their licences) that DOGWALK-rover.usda references, e.g. robots/jackal.
+    if (BUILD / "robots").is_dir():
+        shutil.copytree(BUILD / "robots", OUT / "robots", dirs_exist_ok=True)
     (OUT / "characters").mkdir(exist_ok=True)
     for texture in (BUILD / "characters").glob("*.png"):
         texture_copy(texture, OUT / "characters" / texture.name, 2048)
@@ -405,6 +350,7 @@ def package(directory,target):
     names.update(Path(a).relative_to(directory) for a in assets)
     names.update(p.relative_to(directory) for p in (directory/'physics').glob('*') if p.is_file())
     for file, name in ((HERE/"run_scene.py","run_scene.py"),
+                       (HERE.parent/"robots.py","robots.py"),
                        (HERE/"verify_world.py","verify_world.py"),
                        (HERE/"Open DOGWALK Simulation.cmd","Open DOGWALK Simulation.cmd"),
                        (HERE/"README.txt","README.txt"),(UPSTREAM/"LISCENCE.md","upstream-license.md")):

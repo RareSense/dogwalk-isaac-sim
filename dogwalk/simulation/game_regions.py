@@ -2,7 +2,7 @@
 import json
 import math
 import numpy as np
-from pxr import Gf, Tf, Usd, UsdGeom, UsdPhysics as P
+from pxr import Gf, Usd, UsdGeom, UsdPhysics as P
 from game_world import Z_UP
 from isaac_objects import usd_matrix, vec3_array
 from simulation.ambient_actors import affine
@@ -40,7 +40,9 @@ def author_regions(stage,inputs,out):
     material=binding(regions,'/World','boundary')
     faces_box=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[1,5,7,3],[0,2,6,4]]
     cube=np.array([[x,y,z] for x in (-.5,.5) for y in (-.5,.5) for z in (-.5,.5)])
-    sides=16
+    # 32 sides, 64 vertices: PhysX's default convex hull limit. Its rim lies at most 1.4 cm inside a 3 m
+    # cylinder (16 sides: 5.8 cm, which map-03-contacts-7 saw as release-only light-area cells).
+    sides=32
     rings=np.array([[math.cos(2*math.pi*i/sides),y,math.sin(2*math.pi*i/sides)] for y in (-.5,.5) for i in range(sides)])
     caps=[list(range(sides)),list(reversed(range(sides,sides*2)))]
     cyl=caps+[[i,sides+i,sides+(i+1)%sides,(i+1)%sides] for i in range(sides)]
@@ -71,13 +73,16 @@ def author_regions(stage,inputs,out):
             sphere=UsdGeom.Sphere.Define(regions,path+'/Shape')
             sphere.CreateRadiusAttr(r['radius']);sphere.AddTransformOp().Set(usd_matrix(mat));lines=[sphere]
         elif r['shape']=='ConcavePolygonShape3D':
-            # PhysX cannot use a triangle mesh as a trigger. Give each original triangle 3 cm of sensor thickness.
+            # PhysX cannot use a triangle mesh as a trigger, and PhysX shapes collide from both sides, while Godot's
+            # concave shapes collide from their front faces only (Face3 plane: normal (v0-v2) x (v0-v1)). Each
+            # triangle becomes a 3 cm slab on its front side only, so a body inside a closed shell (the clearing's
+            # snow mounds, whose fronts face out) does not touch it, as in the release (map-03-contacts-7: 2,941
+            # cells). A body whose centre is just inside but which pokes out still touches the slab; Godot's does not.
             triangles=transform(np.array(r['points'])).reshape(-1,3,3)
             for i,tri in enumerate(triangles):
-                n=np.cross(tri[1]-tri[0],tri[2]-tri[0]);length=np.linalg.norm(n)
+                front=np.cross(tri[0]-tri[2],tri[0]-tri[1]);length=np.linalg.norm(front)
                 if length<1.e-8:continue
-                offset=.015*n/length
-                lines.append(convex(regions,path+'/Face_'+str(i),np.vstack([tri-offset,tri+offset]),prism))
+                lines.append(convex(regions,path+'/Face_'+str(i),np.vstack([tri,tri+.03*front/length]),prism))
         else:raise ValueError(r['shape'])
         for geom in lines:
             pr=geom.GetPrim();P.CollisionAPI.Apply(pr).CreateCollisionEnabledAttr(not r['disabled'])

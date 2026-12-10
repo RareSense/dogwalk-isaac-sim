@@ -10,10 +10,36 @@ from isaac_objects import Part, Z_UP, editable_root, prepare_mesh, usd_matrix, v
 from simulation.paper_marks import atlas_material, paper_mesh, update_paper
 
 
+def light_colour(name,rgb,colours="rtx"):
+    """An RTX light colour for a release light colour (Godot's sRGB Color value).
+
+    "rtx": the mapping made for RTX's own tone mapping: the values as they are, with the suns' saturated
+    yellow mixed 70% towards a warm white (Godot tone-maps it into pale sunlight).
+    "release": the release's own colour in linear light, as Godot lights it. Measured with the release's grade
+    on 18 views (look-study-20261204-b): mean error 28.7 against 27.6 with "rtx", so the player keeps "rtx".
+    Godot's paper shader evidently does not light like RTX's materials."""
+    rgb=np.asarray(rgb,dtype=float)
+    if colours=="release":
+        return np.where(rgb<=.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
+    if name in ("Sun","SunSoft"):
+        return .30*rgb+.70*np.array([1.,.82,.83])
+    return rgb
+
+
+def light_shadows(light,row):
+    """Godot casts a light's shadows only with shadow_enabled set, and RTX shadows every light unless told not to.
+    The release's blue fill lights (EnvironmentLights, EnvironmentLights2) have none, so their light reaches into
+    every shadow; the rows from native_effects.gd carry the flag as "shadow" (older traces lack it)."""
+    if "shadow" in row:
+        UsdLux.ShadowAPI.Apply(light.GetPrim()).CreateShadowEnableAttr(bool(row["shadow"]))
+
+
 class NativeEffects:
     def __init__(self,stage,scene_folder,assets):
         self.stage=stage
         self.assets=assets
+        # How release light colours become RTX colours (light_colour); look studies also try "release".
+        self.light_colours="rtx"
         self.reactions={}
         self.mesh_paths={}
         with gzip.open(scene_folder/"physics/objects.csv.gz","rt",encoding="utf-8") as file:
@@ -88,9 +114,8 @@ class NativeEffects:
         # Godot's negative spots darken nearby paper. USD Lux has no portable
         # subtractive intensity. Keep their measured sign and range for review.
         light.CreateIntensityAttr(0 if row["negative"] else energy*650)
-        color=np.array(row["rgb"])
-        if row["name"] in ("Sun","SunSoft"):color=.30*color+.70*np.array([1.,.82,.83])
-        light.CreateColorAttr(Gf.Vec3f(*color))
+        light.CreateColorAttr(Gf.Vec3f(*light_colour(row["name"],row["rgb"],self.light_colours)))
+        light_shadows(light,row)
 
     def snow_material(self,kind):
         if kind not in self.materials:

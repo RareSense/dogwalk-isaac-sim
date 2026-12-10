@@ -3,10 +3,10 @@ from collections import defaultdict
 from pathlib import Path
 import json
 import numpy as np
-from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics as P, UsdShade, Vt
+from pxr import Gf, Tf, Usd, UsdGeom, UsdPhysics as P, UsdShade
 from game_world import Z_UP
 from isaac_objects import usd_matrix, vec3_array, prepare_mesh
-from simulation.world_physics import mark, binding, bind, properties
+from simulation.world_physics import mark, binding, bind
 
 def affine(values):
     a=np.asarray(values,dtype=float)

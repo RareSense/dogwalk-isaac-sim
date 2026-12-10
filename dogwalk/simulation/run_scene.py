@@ -8,23 +8,33 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent
+# robots.py sits next to this file in the packaged scene and one folder up in the repository.
+sys.path[:0] = [str(ROOT), str(ROOT.parent)]
+import robots  # noqa: E402
+
 STAGE = ROOT / "DOGWALK-Simulation.usda"
-ROVER = "/World/Rover/Base"
-CAMERAS = ("/World/SceneCamera", ROVER+"/FrontCamera")
 LEAF = "/World/LiveObjects/gate/GEO_fence_gate"
 BALL = "/World/LiveObjects/tennis_ball"
+# Keyboard driving in body units, so every robot drives alike whatever its wheel size.
+KEY_SPEED_M_S = 1.25
+KEY_TURN_RAD_S = 1.5
 
 
 class Controls:
     def __init__(self, stage):
         from pxr import UsdPhysics
-        self.wheels = [(p.GetName().endswith("Left"), UsdPhysics.DriveAPI(p, "angular").GetTargetVelocityAttr())
-                       for p in stage.GetPrimAtPath("/World/Rover/Axles").GetChildren()]
+        self.robot = robots.on_stage(stage)
+        self.wheels = [(joint in self.robot.left_wheel_joints,
+                        UsdPhysics.DriveAPI(stage.GetPrimAtPath(joint), "angular").GetTargetVelocityAttr())
+                       for joint in self.robot.wheel_joints]
         self.hinge = UsdPhysics.DriveAPI(stage.GetPrimAtPath("/World/GateHinge"), "angular").GetTargetPositionAttr()
+        self.cameras = ("/World/SceneCamera", self.robot.camera)
         self.down = set()
         self.camera = 0
 
-    def drive(self, left, right):
+    def drive(self, forward_m_s, turn_rad_s):
+        """Drive at a body speed and yaw rate; the robot's description converts them to wheel speeds."""
+        left, right = robots.wheel_speeds(self.robot, forward_m_s, turn_rad_s)
         for on_left, velocity in self.wheels:
             velocity.Set(math.degrees(left if on_left else right))
 
@@ -32,7 +42,7 @@ class Controls:
         from omni.kit.viewport.utility import get_active_viewport
         viewport = get_active_viewport()
         if viewport:
-            viewport.camera_path = CAMERAS[self.camera]
+            viewport.camera_path = self.cameras[self.camera]
 
     def key(self, event, *_):
         import carb.input
@@ -50,7 +60,7 @@ class Controls:
             self.down.discard(name)
         forward = int("I" in self.down) - int("K" in self.down)
         turn = int("J" in self.down) - int("L" in self.down)
-        self.drive(12.*forward - 5.*turn, 12.*forward + 5.*turn)
+        self.drive(KEY_SPEED_M_S * forward, KEY_TURN_RAD_S * turn)
         return True
 
 
@@ -127,19 +137,19 @@ def verify(app, stage, controls, out, desktop):
     if not closed["path"].startswith(LEAF + "/"):
         raise RuntimeError(f"Closed gate probe hit {closed}")
     settled = position(BALL)
-    start = position(ROVER)
+    start = position(controls.robot.base)
     dog_start = position("/World/Characters/Dog")
     controls.hinge.Set(-90.)
-    controls.drive(9.,9.)
+    controls.drive(.95, 0.)   # the original self-test's 9 rad/s on the 0.105 m rover wheels
     advance(2.)
-    controls.drive(0.,0.)
+    controls.drive(0., 0.)
     advance(.8)
     opened = probe()
-    finish = position(ROVER)
+    finish = position(controls.robot.base)
     advance(max(0., 3.5 - timeline.get_current_time()))
     timeline.pause()
     timeline.commit()
-    sensors = {"overview":capture(app,CAMERAS[0],out,"clearing",(960,540))}
+    sensors = {"overview":capture(app,controls.cameras[0],out,"clearing",(960,540))}
     timeline.play()
     timeline.commit()
     advance(1.6)
@@ -159,7 +169,7 @@ def verify(app, stage, controls, out, desktop):
     reclosed = probe()
     if not reclosed["path"].startswith(LEAF + "/"):
         raise RuntimeError(f"Reclosed gate probe hit {reclosed}")
-    sensors["rover"] = capture(app,CAMERAS[1],out,"rover",(640,360))
+    sensors["rover"] = capture(app,controls.cameras[1],out,"rover",(640,360))
     if not timeline.is_playing():
         timeline.play()
         timeline.commit()
@@ -174,7 +184,7 @@ def verify(app, stage, controls, out, desktop):
         tree = omni.ui.Workspace.get_window("Stage")
         if tree:
             tree.visible = True
-        omni.usd.get_context().get_selection().set_selected_prim_paths([ROVER], False)
+        omni.usd.get_context().get_selection().set_selected_prim_paths([controls.robot.base], False)
         controls.show_camera()
         for _ in range(10):
             app.update()

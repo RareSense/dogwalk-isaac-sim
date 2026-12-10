@@ -12,7 +12,7 @@ from PIL import Image
 
 
 def check(args, app):
-    from pxr import Usd, UsdGeom
+    from pxr import UsdGeom
     from isaac_objects import Z_UP, z_up_transform
     from simulation.native_gameplay import NativeGameplay
     import omni.replicator.core as rep

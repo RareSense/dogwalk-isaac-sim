@@ -451,7 +451,7 @@ func wheel_command() -> Dictionary:
 		cmd.sequence = sent
 		cmd.game_physics_frame = Engine.get_physics_frames()
 	if sent == 0 and alongside:
-		cmd.start = "gate" if quest else "clearing"
+		cmd.start = ("gate_blocking" if quest.blocking else "gate") if quest else "clearing"
 	return cmd
 
 func receive_pose(state: Dictionary, running: bool) -> void:
@@ -472,6 +472,8 @@ func receive_pose(state: Dictionary, running: bool) -> void:
 				phases.append(item_phase)
 		if gate_history.is_empty() or gate_history.back() != latest_world.gate_blocked:
 			gate_history.append(latest_world.gate_blocked)
+		if latest_world.has("gate_physical"):
+			hold_gate_for_robot(latest_world.gate_physical)
 	if running:
 		rover.show()
 		rover.position = game_point(state.xyz)
@@ -481,6 +483,64 @@ func receive_pose(state: Dictionary, running: bool) -> void:
 	live_hits[state.surface] = true
 	if caption:
 		caption.text = "Isaac Sim   %.2f m/s" % float(state.speed)
+
+## Physical gate (launch_isaac.py --physical-gate): Isaac swings the real leaf and reports how Pinda
+## sees it (gate_rule.py). While she is pushing the gate open in the released sequence and her view is
+## BLOCKED (the robot holds the leaf, or stands in the doorway), freeze the gate's and her animations
+## so she keeps pushing; the released sequence continues from the same frame once the gate clears.
+## The freeze stops the two AnimationTree nodes from processing. Switching a tree off and on instead
+## (`active`) restarts it: Godot 4.4 seeks a re-activated tree to 0, which sends the gate's root state
+## machine back to Start and its closed "default" pose. The release lets Pinda out of the fence only if
+## the gate's state ends with "opened" (sequence_gate.gd teleport_to_south_of_fence), so she was sent
+## back for a spot the finished sequence had already freed and waited there (robot-block-2, 12-09).
+var gate_hold := false
+var gate_hold_count := 0
+var held_trees := {}  # AnimationTree -> its process_mode before the hold
+
+func hold_gate_for_robot(gate_physical: Dictionary) -> void:
+	var ctx := get_node("/root/Context")
+	var sequence = ctx.sequence_gate
+	var opening: bool = is_instance_valid(sequence) and sequence.active_sequence \
+		and sequence.current_sequence_state == sequence.sequence_states.OPEN_GATE
+	var hold: bool = opening and str(gate_physical.get("story", "")) == "BLOCKED"
+	if hold == gate_hold:
+		return
+	gate_hold = hold
+	if hold:
+		gate_hold_count += 1
+		var trees: Array = [ctx.pinda.animation_tree]
+		if is_instance_valid(sequence.gate):
+			trees.append(sequence.gate.animation_tree)
+		for tree in trees:
+			held_trees[tree] = tree.process_mode
+			tree.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		for tree in held_trees:
+			if is_instance_valid(tree):
+				tree.process_mode = held_trees[tree]
+		held_trees.clear()
+	print("DOGWALK_GATE_HOLD ", hold, " angle=", gate_physical.get("angle_deg"), " story=", gate_physical.get("story"))
+
+## Profiling (run_native_gameplay --profile): how long Godot took to draw its own viewport last frame, on the GPU and
+## the CPU, in milliseconds. In native play it still runs its frame (the camera only sees the interface layer) on the
+## GPU Isaac renders with; 12-09 two runs lost the GPU to a driver timeout (nvlddmkm 153).
+var render_time_measured := false
+
+func host_render_time(_request: String) -> String:
+	var viewport_rid := get_viewport().get_viewport_rid()
+	if not render_time_measured:
+		RenderingServer.viewport_set_measure_render_time(viewport_rid, true)
+		render_time_measured = true
+	return JSON.stringify({"gpu_ms": RenderingServer.viewport_get_measured_render_time_gpu(viewport_rid),
+		"cpu_ms": RenderingServer.viewport_get_measured_render_time_cpu(viewport_rid)})
+
+## Native player (run_native_gameplay --physical-gate with a robot): Isaac's measured gate, sent every step
+## (the co-sim brings the same report in with the robot's pose). Answers whether the release holds Pinda.
+func host_gate(payload: String) -> String:
+	var gate_physical = JSON.parse_string(payload)
+	if gate_physical is Dictionary:
+		hold_gate_for_robot(gate_physical)
+	return JSON.stringify({"hold": gate_hold})
 
 # Kit calls these methods on the same thread as the embedded game engine.
 func host_frame(_request: String) -> String:
@@ -583,7 +643,9 @@ func host_input(payload: String) -> String:
 		"relative":
 			var motion := InputEventMouseMotion.new()
 			motion.relative = Vector2(data.dx, data.dy) * get_viewport().get_visible_rect().size
-			motion.screen_relative = motion.relative
+			# The release steers by screen pixels (input_controller.gd), as a desktop window would report
+			# them; hosts that send only the picture fraction fall back to viewport units.
+			motion.screen_relative = Vector2(data.screen_dx, data.screen_dy) if data.has("screen_dx") else motion.relative
 			motion.position = get_viewport().get_visible_rect().size / 2.
 			event = motion
 		"axis":

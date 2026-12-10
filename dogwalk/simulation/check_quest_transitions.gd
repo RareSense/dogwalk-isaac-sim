@@ -9,13 +9,44 @@ var last_dog: Node
 var bark_ticks := []
 var early_tick := -1
 var early_up := false
+var shovel_detail := false
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var dir := args[args.find("--walk-output") + 1]
+	shovel_detail = args.has("--shovel-detail")
 	output = FileAccess.open(dir.path_join("events.jsonl"), FileAccess.WRITE)
 	poses = FileAccess.open(dir.path_join("transition-poses.jsonl"), FileAccess.WRITE)
 	process_priority = 1010
+
+func blade_contact(objects: Node, ctx: Node) -> Dictionary:
+	var blade: MeshInstance3D = objects.meshes["shovel/GEO_shovel_blade"]
+	var low := Vector3(0., INF, 0.)
+	var surface_id := 0
+	var vertex_id := 0
+	for i in blade.mesh.get_surface_count():
+		var verts: PackedVector3Array = blade.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+		for j in verts.size():
+			var at := blade.global_transform * verts[j]
+			if at.y < low.y:
+				low = at
+				surface_id = i
+				vertex_id = j
+	var start := low + Vector3.UP * .45
+	var ray := PhysicsRayQueryParameters3D.create(start, low - Vector3.UP * 2.5, 512 | 32 | 64 | 1)
+	ray.exclude = [ctx.pinda.get_rid(), ctx.chocomel.get_rid()]
+	var hit := blade.get_world_3d().direct_space_state.intersect_ray(ray)
+	var entry := {"point":objects.xyz(low), "surface":surface_id, "vertex":vertex_id, "origin":objects.xyz(start)}
+	if not hit.is_empty():
+		entry.support = objects.xyz(hit.position)
+		entry.object = str(hit.collider.get_path())
+	ray.collision_mask = 0xffffffff
+	var all_solids := blade.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not all_solids.is_empty():
+		entry.first_solid = objects.xyz(all_solids.position)
+		entry.first_solid_object = str(all_solids.collider.get_path())
+		entry.first_solid_layers = all_solids.collider.collision_layer
+	return entry
 
 func bark_observed() -> void:
 	bark_ticks.append(Engine.get_physics_frames())
@@ -79,6 +110,8 @@ func _process(_delta: float) -> void:
 		"collar":objects.xyz(leash.chocomel_collar_position), "queued_reward":child.queued_reward, "prompt":prompt,
 		"ball_visible":walk.item("tennis_ball").is_visible_in_tree(), "bark_ticks":bark_ticks.duplicate(),
 		"branch_distance_m":distance, "early_input_tick":early_tick, "paused":get_tree().paused}
+	if shovel_detail and (child.global_position.distance_to(walk.item("shovel").global_position) < 7.0 or phase == "ENDING"):
+		row.shovel_tip = blade_contact(objects, ctx)
 	output.store_line(JSON.stringify(row))
 	poses.store_line(JSON.stringify(pose))
 	if event:

@@ -1,11 +1,10 @@
 """Add the released level's source-first physics coverage to its native USD stage."""
 from pathlib import Path
 import re
-import shutil
-import numpy as np
-from pxr import Gf,Sdf,Tf,Usd,UsdGeom,UsdPhysics as P,UsdShade,UsdUtils
-from game_world import BUILD,Z_UP
+from pxr import Gf,Tf,Usd,UsdGeom,UsdPhysics as P
+from game_world import Z_UP
 from export_world import set_matrix
+import robots
 from simulation.ambient_actors import actor_layer
 from simulation.world_physics import author_asset,mark,bind,binding,mesh_contact
 from simulation.world_objects import author_objects
@@ -66,10 +65,11 @@ def enrich(stage,exporter,inputs):
     for name in ('snow','ice'):
         p=stage.GetPrimAtPath('/World/Ground/'+name)
         mark(p,name,name,'support_surface');bind(p,binding(stage,'/World',name))
-    base=stage.GetPrimAtPath('/World/Rover/Base/Chassis')
+    robot=robots.on_stage(stage)
+    base=stage.GetPrimAtPath(robot.chassis_collider)
     mark(base,'rover_chassis','steel','robot_link');bind(base,binding(stage,'/World','steel'))
-    for n in ('FrontLeft','FrontRight','RearLeft','RearRight'):
-        tire=stage.GetPrimAtPath('/World/Rover/'+n+'/Tire')
+    for path in robot.wheel_colliders:
+        tire=stage.GetPrimAtPath(path)
         mark(tire,'wheel','rubber','robot_link');bind(tire,binding(stage,'/World','rubber'))
     details=author_objects(stage,exporter.world)
     details['fitted_character_contacts']=authored_contacts(stage)

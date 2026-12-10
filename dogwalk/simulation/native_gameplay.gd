@@ -143,6 +143,14 @@ func sample_world() -> Dictionary:
 	var optics := {"m":objects.affine(camera.global_transform), "fov":camera.fov,
 		"aspect":size.x/maxf(1.,size.y),"keep_width":camera.keep_aspect==Camera3D.KEEP_WIDTH,
 		"near":camera.near, "far":camera.far}
+	# Whether the release runs its FXAA (settings.gd ss_aa), for the native picture's (simulation/release_fxaa.py).
+	optics.fxaa = get_viewport().screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA
+	# The release's depth of field as the camera has it this frame (camera.gd set_dof_blur moves the near
+	# distance; the settings' focus blur switches it), for the native picture's (simulation/release_dof.py).
+	var dof := camera.attributes as CameraAttributesPractical
+	if dof:
+		optics.dof = {"near_enabled":dof.dof_blur_near_enabled, "near_distance":dof.dof_blur_near_distance,
+			"near_transition":dof.dof_blur_near_transition, "amount":dof.dof_blur_amount}
 	var handle_rig: Skeleton3D = ctx.leash.leash_handle_skeleton
 	var handle_bones := PackedFloat32Array()
 	for i in handle_rig.get_bone_count():

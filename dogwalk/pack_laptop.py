@@ -21,10 +21,13 @@ def main():
                      "world-summary.json", "pond-trials.json"):
             archive.add(BUILD / item, arcname=item)
         archive.add(BUILD / "assets", arcname="assets")
+        if (BUILD / "robots").is_dir():  # library robots referenced by DOGWALK-rover.usda
+            archive.add(BUILD / "robots", arcname="robots")
         archive.add(HERE / "isaac_pond.py", arcname="isaac_pond.py")
         archive.add(HERE / "isaac_live.py", arcname="isaac_live.py")
         archive.add(HERE / "robot_runtime.py", arcname="robot_runtime.py")
         archive.add(HERE / "isaac_objects.py", arcname="isaac_objects.py")
+        archive.add(HERE / "robots.py", arcname="robots.py")
         archive.add(HERE / "upstream" / "LISCENCE.md", arcname="upstream-license.md")
         for script in ("live_view.py", "release_boot.gd", "pond_replay.gd", "world_objects.gd",
                        "gameplay_check.gd", "quest_check.gd"):
@@ -33,7 +36,8 @@ def main():
         add_bytes(archive, "README.txt", (
             "DOGWALK for robotics\n\n"
             "Extract the entire folder. Open DOGWALK-interactive.usdc in Isaac Sim for the starting scene. "
-            "The robot camera is /World/Rover/Base/FrontCamera.\n\n"
+            "The robot is a Clearpath Jackal (NVIDIA Isaac Sim robot library, BSD-3, see robots/jackal/LICENSE). "
+            "Its camera is /World/Rover/base_link/FrontCamera.\n\n"
             "To play the original game with the live robot on the same machine, install Blender Studio's "
             "released DOGWALK v1.0.4 for your platform and Isaac Sim. The reference solver uses Isaac Sim 6.2. "
             "Set DOGWALK_BIN to the full path of the game executable. Set DOGWALK_ISAAC_PYTHON to the full "

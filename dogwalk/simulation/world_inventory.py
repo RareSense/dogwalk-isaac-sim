@@ -1,6 +1,5 @@
 """Cross-index the independently observed Godot release, authoring graph and composed native USD."""
 from collections import Counter, defaultdict
-from functools import lru_cache
 import csv
 import gzip
 import hashlib

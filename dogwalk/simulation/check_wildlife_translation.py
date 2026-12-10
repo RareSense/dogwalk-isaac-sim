@@ -9,7 +9,7 @@ import sys
 import numpy as np
 
 def inspect(root,scene,source,out,hardware):
-    from pxr import Gf,Sdf,Usd,UsdGeom,UsdPhysics
+    from pxr import Usd,UsdGeom
     from simulation.live_wildlife.native_animal import NativeAnimal
     from isaac_objects import Z_UP
     app=timeline=query=None

@@ -10,7 +10,7 @@ from pxr import Sdf, Usd, UsdGeom, UsdPhysics
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from isaac_objects import Z_UP, z_up_transform
+from isaac_objects import z_up_transform
 from simulation.native_gameplay import NativeGameplay
 
 

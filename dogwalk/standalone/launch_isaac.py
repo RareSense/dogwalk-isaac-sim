@@ -31,10 +31,13 @@ def verify_panel(out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", choices=("smoke", "controls", "restart", "opening", "story"))
+    parser.add_argument("--check", choices=("smoke", "controls", "restart", "opening", "story", "story-blocking"),
+                        help="story-blocking: the story with the physical gate, the robot standing in the leaf's swing while Pinda opens it, then driving away")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--no-panel", action="store_true")
     parser.add_argument("--film", action="store_true", help="Capture short gameplay, gate and ending sequences from the Isaac window during the story check")
+    parser.add_argument("--physical-gate", action="store_true",
+                        help="Let Isaac swing the gate on its hinge (the story only unlocks it), so the robot can block it and Pinda waits")
     args = parser.parse_args()
     if args.film and (args.check != "story" or args.no_panel):
         parser.error("--film requires the desktop story check")
@@ -56,6 +59,7 @@ def main():
     os.environ["DOGWALK_CHECK"] = args.check or ""
     os.environ["DOGWALK_NO_PANEL"] = "1" if args.no_panel else "0"
     os.environ["DOGWALK_FILM"] = "1" if args.film else "0"
+    os.environ["DOGWALK_PHYSICAL_GATE"] = "1" if args.physical_gate or args.check == "story-blocking" else "0"
     sys.argv = sys.argv[:1]
     from isaacsim import SimulationApp
     app = SimulationApp({"headless":args.no_panel, "hide_ui":args.no_panel, "multi_gpu":False,
@@ -100,7 +104,8 @@ def main():
                 report = json.loads(result.read_text(encoding="utf-8"))
                 if report.get("exit") or report.get("game_library_pid") != os.getpid():
                     raise RuntimeError(report.get("error", "Game or in-process check failed"))
-                expected = {"opening":["opening.json"], "story":["opening.json","story.json"]}.get(args.check, [])
+                expected = {"opening":["opening.json"], "story":["opening.json","story.json"],
+                            "story-blocking":["opening.json","story.json"]}.get(args.check, [])
                 for name in expected:
                     if not (out / name).is_file():
                         raise RuntimeError(f"The game exited before {name} was written")
@@ -108,10 +113,11 @@ def main():
                     raise RuntimeError("Missing original game pixels or a native robot observation")
                 if not args.no_panel:
                     verify_panel(out)
-                if args.check == "story":
+                if args.check in ("story", "story-blocking"):
                     story = json.loads((out/"story.json").read_text(encoding="utf-8"))
-                    if not (story["credits_reached"] and story["credits_returned_to_title"] and story["rover_crossed"]):
-                        raise RuntimeError("The story or native gate crossing was incomplete")
+                    robot_part = (story["gate_hold"]["released"] if args.check == "story-blocking" else story["rover_crossed"])
+                    if not (story["credits_reached"] and story["credits_returned_to_title"] and robot_part):
+                        raise RuntimeError("The story or the robot's part at the gate was incomplete")
                 print("DOGWALK VERIFIED", args.check, "Kit and game PID", os.getpid(), flush=True)
                 exit_code = 0
                 return 0

@@ -12,7 +12,7 @@ from urllib.parse import unquote
 import numpy as np
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade, UsdUtils, Vt
 
-from game_world import BUILD, CONE, ICE_ZONE, REVISION, UPSTREAM, WORLD, Z_UP, GameWorld
+from game_world import BUILD, ICE_ZONE, REVISION, UPSTREAM, WORLD, Z_UP, GameWorld
 from terrain import FLOORS, SURFACES, surface_meshes
 
 

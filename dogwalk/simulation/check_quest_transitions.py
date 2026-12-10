@@ -22,6 +22,8 @@ def check(run):
     error = defaultdict(float)
     count = Counter()
     first_cues = {}
+    expected_parts = {}
+    observations = []
     with (run / "events.jsonl").open() as events, (run / "transition-poses.jsonl").open() as poses:
         for event, frame in zip(events, poses, strict=True):
             row, pose = json.loads(event), json.loads(frame)
@@ -34,12 +36,25 @@ def check(run):
             def measure(key, actual, expected):
                 error[key] = max(error[key], float(np.abs(np.asarray(actual) - expected).max()))
                 count[key] += 1
+            for actor, root in game.actor_roots.items():
+                measure("actor_root_matrix", np.asarray(cache.GetLocalToWorldTransform(root)).T,
+                        z_up_transform(pose["actors"][actor]["m"]))
             ball = game.props.parts["tennis_ball/GEO_tennis_ball"].root
             assert (ball.ComputeVisibility() != "invisible") == row["ball_visible"]
             assert list(game.props.last_gate) == pose["world"]["gate"][:2]
             for k, part in pose["world"]["parts"].items():
                 actual = np.asarray(cache.GetLocalToWorldTransform(game.props.parts[k].root.GetPrim())).T
                 measure("prop_world_transform", actual, z_up_transform(part["m"]))
+                expected_parts[k] = bool(part["visible"] and np.linalg.norm(np.asarray(part["m"]).reshape(3, 4)[:, :3]) > .001)
+            if "shovel_tip" in row:
+                target = row["shovel_tip"]
+                mesh = game.props.parts["shovel/GEO_shovel_blade"].surfaces[target["surface"]][0]
+                vertex = np.asarray(mesh.GetPointsAttr().Get()[target["vertex"]])
+                transform = np.asarray(cache.GetLocalToWorldTransform(mesh.GetPrim())).T
+                measure("shovel_blade_tip", transform[:3, :3] @ vertex + transform[:3, 3], Z_UP @ target["point"])
+            for k, expected in expected_parts.items():
+                assert (game.props.parts[k].root.ComputeVisibility() != "invisible") == expected, (k, row["tick"])
+                count["decoration_and_prop_visibility"] += 1
             for k, part in pose["effects"]["ending"].items():
                 if "leash" in k.lower() and k in game.effects.end_parts and game.effects.end_parts[k].last_visibility:
                     actual = np.asarray(cache.GetLocalToWorldTransform(game.effects.end_parts[k].root.GetPrim())).T
@@ -60,13 +75,22 @@ def check(run):
             for k, cue in pose["effects"]["emotes"].items():
                 if cue.get("visible", True) and cue.get("m"):
                     first_cues.setdefault(k.split("/")[-1], row["tick"])
+            visible = pose["effects"]["emotes"]
+            for k, (transform, visibility, binding, image) in game.effects.emote_nodes.items():
+                assert (visibility.Get() != "invisible") == (k in visible), (k, row["tick"])
+                count["cue_visibility"] += 1
+                if k in visible:
+                    assert image == visible[k]["texture"]
+                    measure("cue_matrix", np.asarray(transform.Get()).T, z_up_transform(visible[k]["m"]))
+            if not recorded or any(recorded[-1][k] != row[k] for k in ("items", "queued_reward", "prompt", "phase")):
+                observations.append({k:row[k] for k in ("tick", "items", "phase", "queued_reward", "reward_time_left_s", "interaction", "idle_type", "prompt", "animation")})
             recorded.append(row)
     def transitions(name):
         return [[r["tick"], r[name]] for i, r in enumerate(recorded) if not i or recorded[i-1][name] != r[name]]
     result = {"candidate":json.loads((ROOT / "build/native-gameplay-check/candidate.json").read_text())["build_id"],
               "source":"Official DOGWALK v1.0.4, ordinary controller inputs on macOS, same native stage and player code composed locally.",
               "sample_count":len(recorded), "observations":dict(count), "max_component_error":dict(error),
-              "visible_cues_first_tick":first_cues,
+              "visible_cues_first_tick":first_cues, "ownership_reward_and_prompt_changes":observations,
               "transitions":{k:transitions(k) for k in ("phase", "intro", "handle", "gate_step", "items", "ball_visible", "queued_reward")},
               "intro_barks":[[r["tick"], r["branch_distance_m"],r["animation"]] for r in recorded if r["phase"]=="INTRO" and r["bark_ticks"]],
               "early_bark":[[r["early_input_tick"],r["tick"],r["branch_distance_m"],r["items"][0]] for r in recorded

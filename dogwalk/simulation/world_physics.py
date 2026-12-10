@@ -1,9 +1,7 @@
 """Physical interpretation of the original level's geometry. All coefficients are estimates."""
-from collections import Counter
 from pathlib import Path
-import json
 import numpy as np
-from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics as P, UsdSemantics, UsdShade
+from pxr import Gf, Sdf, Tf, UsdGeom, UsdPhysics as P, UsdSemantics, UsdShade
 
 # Static friction, sliding friction, restitution, and a representative bulk density in kg/m³.
 PROFILES = {
@@ -86,6 +84,24 @@ def mark(prim,semantic,material,role):
     if material not in PROFILES: raise ValueError(material)
     prim.SetCustomDataByKey('dogwalkPhysics',{'class':semantic,'material':material,'role':role})
     UsdSemantics.LabelsAPI.Apply(prim,'class').CreateLabelsAttr([semantic])
+
+
+def author_south_bank_rock(stage):
+    """Retain the released solid volumes at the rock beside the south creek approach."""
+    slabs = '/World/Environment/SE_clearing_6/SL_clearing_stone_slabs_10'
+    rock = slabs + '/LI_stone_plateau_001_007_40'
+    for path in (slabs, rock):
+        stage.GetPrimAtPath(path).SetInstanceable(False)
+    solids = ('COL_collision_primitive_1/Shape', 'COL_collision_primitive_001_2/Shape',
+              'COL_collision_primitive_002_3/Shape')
+    skins = ('GEO_stone_plateau_001_0/Mesh_0', 'GEO_stone_plateau_snow_001_4/Mesh_0')
+    for relative in solids + skins:
+        prim = stage.GetPrimAtPath(rock + '/' + relative)
+        if not prim or not prim.HasAPI(P.CollisionAPI):
+            raise ValueError('Missing south-bank rock collision shape: ' + relative)
+        solid = relative in solids
+        P.CollisionAPI(prim).CreateCollisionEnabledAttr(solid)
+        prim.SetCustomDataByKey('dogwalkPhysics:role', 'source_contact' if solid else 'attached_surface')
 
 def binding(stage,root,kind):
     path=root+'/SimMaterials/'+kind

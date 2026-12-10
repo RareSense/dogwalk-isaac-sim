@@ -20,6 +20,22 @@ def add(parent, tag, **attributes):
     return ET.SubElement(parent, tag, {k: str(v) for k, v in attributes.items()})
 
 
+def add_ground(assets, bodies, faces):
+    for surface, triangles in faces.items():
+        for i, tri in enumerate(triangles):
+            # One convex prism per triangle preserves the concave shoreline in MuJoCo.
+            centre = tri.mean(axis=0)
+            upper = tri-centre
+            verts = np.vstack((upper, upper-[0, 0, 0.09]))
+            name = f"{surface}_{i}"
+            add(assets, "mesh", name=name, vertex=numbers(verts),
+                face="0 1 2 5 4 3 0 3 4 0 4 1 1 4 5 1 5 2 2 5 3 2 3 0")
+            mu = SURFACES[surface]["sliding_friction"]
+            rgba = "0.51 0.79 0.9 1" if surface == "ice" else "0.89 0.91 0.96 1"
+            add(bodies, "geom", type="mesh", mesh=name, name=name, pos=numbers(centre),
+                priority="1", friction=f"{mu} 0.005 0.0001", condim="3", rgba=rgba)
+
+
 def make_model(world, output):
     cone = (Z_UP @ world.placement("PR-traffic_cone", "Items"))[:3, 3]
     x = cone[0] - 1.2  # Clear approach around the shoreline bush, verified on the full map in PhysX.
@@ -38,19 +54,7 @@ def make_model(world, output):
     add(bodies, "light", pos=numbers([x, y+6, 14]), dir="0.25 0.1 -1", directional="true")
     camera = [x-5, y+13, 4]
     add(bodies, "camera", name="pond", pos=numbers(camera), xyaxes="0 -1 0 0.55 0 0.835", fovy="63")
-    for surface, triangles in faces.items():
-        for i, tri in enumerate(triangles):
-            # One convex prism per triangle preserves the concave shoreline in MuJoCo.
-            centre = tri.mean(axis=0)
-            upper = tri-centre
-            verts = np.vstack((upper, upper-[0, 0, 0.09]))
-            name = f"{surface}_{i}"
-            add(assets, "mesh", name=name, vertex=numbers(verts),
-                face="0 1 2 5 4 3 0 3 4 0 4 1 1 4 5 1 5 2 2 5 3 2 3 0")
-            mu = SURFACES[surface]["sliding_friction"]
-            rgba = "0.51 0.79 0.9 1" if surface == "ice" else "0.89 0.91 0.96 1"
-            add(bodies, "geom", type="mesh", mesh=name, name=name, pos=numbers(centre),
-                priority="1", friction=f"{mu} 0.005 0.0001", condim="3", rgba=rgba)
+    add_ground(assets, bodies, faces)
 
     # The authored traffic cone is the destination marker; the trial stops short of it.
     add(bodies, "site", name="authored_cone_location", type="cylinder",

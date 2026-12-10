@@ -1,6 +1,5 @@
 """Reconcile original release meshes and empty placements with the published authoring revision."""
 import json
-from pathlib import Path
 import numpy as np
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics as P, UsdShade
 from export_world import T

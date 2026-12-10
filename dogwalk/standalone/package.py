@@ -17,9 +17,13 @@ def code_files():
     for path in sorted((HERE/"exts").rglob("*")):
         if path.is_file() and "__pycache__" not in path.parts:
             yield path, path.relative_to(HERE)
-    for name in ("isaac_objects.py","robot_runtime.py","character_stage.py","character_visuals.gd","release_boot.gd","world_objects.gd","pond_replay.gd",
+    for name in ("isaac_objects.py","robot_runtime.py","robots.py","gate_rule.py","gate_scenario.py",
+                 "character_stage.py","character_visuals.gd","release_boot.gd","world_objects.gd","pond_replay.gd",
                  "gameplay_check.gd","quest_check.gd","frame_check.gd"):
         yield PROJECT / name, name
+    # The physical gate (launch_isaac.py --physical-gate) lives in the simulation package.
+    for name in ("gate_mechanism.py", "contact_materials.py"):
+        yield PROJECT / "simulation" / name, Path("simulation") / name
     for name in ("DOGWALK-characters.usdc", "DOGWALK-characters.json"):
         yield BUILD / name, name
     for path in sorted((BUILD / "characters").glob("*.png")):
@@ -43,7 +47,7 @@ def main():
                 out.write(path, str(name))
             for name in ("DOGWALK.usdc","DOGWALK-rover.usda","DOGWALK-interactions.json","world-summary.json"):
                 out.write(BUILD/name, name)
-            for directory in ("assets","runtime"):
+            for directory in ("assets","runtime","robots"):
                 for path in sorted((BUILD / directory).rglob("*")):
                     if path.is_file():
                         out.write(path, str(path.relative_to(BUILD)))

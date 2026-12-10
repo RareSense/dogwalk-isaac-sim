@@ -17,6 +17,17 @@ var robot_throttle := 0.
 var robot_crossed := false
 var clear_since := -1
 var departure := {}
+# --robot-blocks-gate (launch_isaac.py --check story-blocking): the robot starts inside the gate leaf's
+# swing, stays while Pinda pushes the physical gate, then drives off along the fence.
+const BLOCK_SECONDS := 4.0
+const DRIVE_AWAY_SECONDS := 2.5
+# Stop driving away early when the robot's front beam sees something this close (the fence bends
+# across its path about two metres past the latch post).
+const DRIVE_AWAY_CLEARANCE_M := 0.6
+var blocking := false
+var held_since := -1.
+var held_seconds := 0.
+var drove_away_at := -1.
 var range_closed := {}
 var range_open := {}
 var events: Array[String] = []
@@ -40,6 +51,9 @@ var credit_video_s := 0.
 
 func _ready() -> void:
 	set_process(false)
+	# Read now, not in begin(): PondReplay picks the robot's start pose from this flag with its very
+	# first wheel command, which can be sent before the story begins.
+	blocking = OS.get_cmdline_user_args().has("--robot-blocks-gate")
 
 func _input(event: InputEvent) -> void:
 	# Movie recording runs in a desktop window. Only the test controller steers Chocomel.
@@ -108,12 +122,14 @@ func sample() -> void:
 	var world: Dictionary = rover.latest_world
 	max_error = maxf(max_error, world.object_error_m)
 	var hits: Array = world.gate_rays
-	var leaf := "COL_collision_primitive_CLOSED_"
-	if range_closed.is_empty() and world.gate_enabled == [true,false] and hits.all(
-			func(path): return leaf in str(path)) and leaf in str(world.rover_scan[2][1]):
+	# The released closed collider, or the physical leaf's box when Isaac swings the gate.
+	var is_leaf := func(path) -> bool: return "COL_collision_primitive_CLOSED_" in str(path) or "GEO_fence_gate/Collision" in str(path)
+	if range_closed.is_empty() and world.gate_enabled == [true,false] and hits.all(is_leaf) \
+			and (blocking or is_leaf.call(world.rover_scan[2][1])):
 		range_closed = world.duplicate(true)
 		print("DOGWALK_SENSOR closed ",world.gate_rays," front=",world.rover_scan[2])
-	if range_open.is_empty() and world.gate_enabled == [false,true] and hits == ["","",""] and leaf not in str(world.rover_scan[2][1]):
+	if range_open.is_empty() and world.gate_enabled == [false,true] and hits == ["","",""] \
+			and (blocking or not is_leaf.call(world.rover_scan[2][1])):
 		range_open = world.duplicate(true)
 		print("DOGWALK_SENSOR open ",world.gate_rays," front=",world.rover_scan[2])
 	for key in world.mesh_centers:
@@ -134,6 +150,9 @@ func capture_sensor(label: String) -> void:
 		fail("Could not write the robot camera frame " + label)
 
 func drive_gate() -> void:
+	if blocking:
+		block_gate()
+		return
 	if not rover or range_closed.is_empty() or robot_crossed:
 		return
 	var reading: Dictionary = rover.latest_world
@@ -159,6 +178,25 @@ func drive_gate() -> void:
 		crossed_at = reading.rover_gate_offset_m
 		print("DOGWALK_SENSOR crossed ",crossed_at," t=",snappedf(clock,.01))
 		capture_sensor("crossed")
+
+## Blocking variant: stay put inside the leaf's swing while the gate is held, then drive off along the
+## fence so the leaf can open. The robot's wheels are idle until then.
+func block_gate() -> void:
+	if not rover:
+		return
+	robot_throttle = 0.
+	if rover.gate_hold and held_since < 0.:
+		held_since = clock
+		print("DOGWALK_SENSOR gate held by the robot t=", snappedf(clock,.01))
+	if held_since >= 0. and drove_away_at < 0.:
+		held_seconds = clock - held_since
+		if held_seconds >= BLOCK_SECONDS:
+			drove_away_at = clock
+			print("DOGWALK_SENSOR robot drives away t=", snappedf(clock,.01))
+	if drove_away_at >= 0. and clock - drove_away_at < DRIVE_AWAY_SECONDS:
+		var beam: Array = rover.latest_world.rover_scan[2]
+		if beam[0] == null or float(beam[0]) > DRIVE_AWAY_CLEARANCE_M:
+			robot_throttle = .48
 
 func next_collectible() -> void:
 	if slot >= COLLECT.size():
@@ -261,7 +299,8 @@ func _process(delta: float) -> void:
 		if status.gate_opened:
 			change("gate opened")
 	elif stage == "gate opened":
-		if (not rover and age > 1.) or (robot_crossed and age > 4.):
+		var robot_done := robot_crossed or (blocking and drove_away_at >= 0.)
+		if (not rover and age > 1.) or (robot_done and age > 4.):
 			next_collectible()
 	elif stage.begins_with("collect "):
 		var name: String = COLLECT[slot]
@@ -293,7 +332,8 @@ func finish() -> void:
 			if rover.world_history.get(name) != [0,1,2]:
 				fail("Isaac item history for " + name + " was " + str(rover.world_history.get(name)))
 				return
-		if range_closed.is_empty() or range_open.is_empty() or not robot_crossed or max_error > .03:
+		var robot_part: bool = (rover.gate_hold_count > 0 and not rover.gate_hold and drove_away_at >= 0.) if blocking else robot_crossed
+		if range_closed.is_empty() or range_open.is_empty() or not robot_part or max_error > .03:
 			fail("The gate crossing or physical object tracking check failed")
 			return
 	var result := {"events":events, "game_items":item_history, "credits_reached":true,
@@ -303,7 +343,10 @@ func finish() -> void:
 		"assisted_gate_walks":gate_walk_checkpoints,
 		"isaac_items":rover.world_history if rover else {}, "physical_mesh_centers_m":centers,
 		"closed_gate":range_closed, "open_gate":range_open, "rover_camera":sensor_images, "rover_crossed":robot_crossed,
-		"rover_past_gate_m":crossed_at, "departure_sensor":departure, "max_object_position_error_m":max_error}
+		"rover_past_gate_m":crossed_at, "departure_sensor":departure, "max_object_position_error_m":max_error,
+		"gate_hold":{"blocking_run":blocking, "holds":rover.gate_hold_count if rover else 0,
+			"held_seconds":snappedf(held_seconds,.01), "released":rover != null and rover.gate_hold_count > 0 and not rover.gate_hold,
+			"drove_away_at_s":snappedf(drove_away_at,.01)}}
 	var args := OS.get_cmdline_user_args()
 	var file := FileAccess.open(args[args.find("--quest-report")+1], FileAccess.WRITE)
 	file.store_string(JSON.stringify(result, "  "))

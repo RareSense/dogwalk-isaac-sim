@@ -43,6 +43,8 @@ def separate_game_processes():
 
 class Game:
     def __init__(self, folder, output, check="", resolution=(1280, 720), native=False):
+        # Godot draws every tick it steps. Switching RenderingServer.render_loop_enabled off for unshown
+        # ticks was tried (4 Dec 2026) and crashed Kit's renderer in the same process: do not retry.
         self.folder, self.output = folder, output
         self.native = native
         self.resolution = resolution
@@ -77,15 +79,17 @@ class Game:
             args += ["--native-gameplay", "--native-state", scripts / "simulation/native_gameplay.gd",
                      "--wildlife-poses", scripts / "simulation/live_wildlife/wildlife_runtime.gd",
                      "--native-effects", scripts / "simulation/native_effects.gd"]
-            if check in ("east","west","mouse","story-route","alternate"):
+            if check in ("east","west","mouse","story-route","alternate","camera","mouse-curve","contacts"):
                 args += ["--walking-test", scripts / "simulation/walking_test.gd", "--walk-route",
                          "story" if check == "story-route" else check, "--walk-output", self.output]
-        if check in ("opening", "story"):
+        if check in ("opening", "story", "story-blocking"):
             args += ["--check-gameplay", scripts / "gameplay_check.gd", "--gameplay-report", self.output / "opening.json"]
             args += ["--frame-check", scripts / "frame_check.gd", "--comparison-dir", self.output]
-        if check == "story":
+        if check in ("story", "story-blocking"):
             args += ["--check-quests", scripts / "quest_check.gd", "--quest-report", self.output / "story.json",
                      "--sensor-dir", self.output, "--complete-credits"]
+            if check == "story-blocking":
+                args += ["--robot-blocks-gate"]
         encoded = [str(a).replace("\\", "/").encode("utf-8") if isinstance(a, Path) else a.encode("utf-8") for a in args]
         status = self.lib.dw_create(len(encoded), (C.c_char_p * len(encoded))(*encoded))
         if status:
@@ -108,9 +112,14 @@ class Game:
             return width.value, height.value, C.string_at(self.buffer, size)
         return None
 
-    def _step(self, first_frame, frames, inputs, native, picture, probe):
+    def _step(self, first_frame, frames, inputs, native, picture, probe, gate=None, measure=False):
         if native:
             self._call("host_pose", native)
+        gate_hold = None
+        if gate:
+            # The physical gate as Isaac measures it (run_native_gameplay --physical-gate with a robot). The release
+            # holds Pinda and the gate while her view is BLOCKED (pond_replay.gd host_gate) and says whether it does.
+            gate_hold = (self._call("host_gate", gate) or {}).get("hold")
         for event in inputs:
             self._call("host_input", event)
         command = None
@@ -123,10 +132,12 @@ class Game:
         if self.native:
             command = self._call("host_frame")
         return {"command":command, "image":self._image() if picture else None,
-                "info":self._call("host_info") if probe else None}
+                "info":self._call("host_info") if probe else None, "gate_hold":gate_hold,
+                "render_time":self._call("host_render_time") if measure else None}
 
-    def advance(self, first_frame, frames, inputs, native, picture, probe):
-        return self.pool.submit(self._step, first_frame, frames, inputs, native, picture, probe)
+    def advance(self, first_frame, frames, inputs, native, picture, probe, gate=None, measure=False):
+        """`measure`: also report how long Godot took to draw its own viewport (profiling)."""
+        return self.pool.submit(self._step, first_frame, frames, inputs, native, picture, probe, gate, measure)
 
     def save_reference(self, path):
         return self.pool.submit(self._call, "host_reference_frame", {"path":Path(path).resolve().as_posix()})

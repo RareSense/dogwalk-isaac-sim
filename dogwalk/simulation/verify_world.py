@@ -3,6 +3,11 @@ import json,math,sys,traceback
 import numpy as np
 from isaacsim import SimulationApp
 from pathlib import Path
+
+# The release's maximum leash length (scene value, measured 2026-12-04; see world_objects.RELEASE_LEASH_MAX_M)
+# and the solver tolerance allowed on top of it.
+RELEASE_LEASH_MAX_M = 6.0
+LEASH_SOLVER_TOLERANCE_M = 0.03
 scene=str(Path(sys.argv.pop() if len(sys.argv)>1 else Path(__file__).with_name('DOGWALK-Simulation.usda')).resolve())
 app=SimulationApp({'headless':True,'hide_ui':True,'multi_gpu':False,'sync_loads':False,'create_new_stage':False,'extra_args':['--/app/settings/persistent=false']})
 
@@ -128,7 +133,7 @@ def inspect():
           'vegetation_enter_exit':any('ENTER' in x for x in owned) and any('LEAVE' in x for x in owned),
           'shovel_extends_and_retracts':extended['ShovelSlide']['slide_m']>.13 and abs(retracted['ShovelSlide']['slide_m'])<.03,
           'latch_slides':extended['LatchSlide']['slide_m']>.038 and abs(retracted['LatchSlide']['slide_m'])<.024,
-          'plank_swings':abs(extended['PlankHinge']['angle_deg']-24.5)<3 and abs(retracted['PlankHinge']['angle_deg'])<4,'leash_limit':0.<length<=6.53}}
+          'plank_swings':abs(extended['PlankHinge']['angle_deg']-24.5)<3 and abs(retracted['PlankHinge']['angle_deg'])<4,'leash_limit':0.<length<=RELEASE_LEASH_MAX_M+LEASH_SOLVER_TOLERANCE_M}}
  inter.unsubscribe_physics_trigger_report_events(reg);t.stop();t.commit()
  return summary
 try:

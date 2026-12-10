@@ -49,6 +49,7 @@ class Session:
         self.output = Path(os.environ.get("DOGWALK_SESSION_DIR", folder / "dogwalk-session"))
         self.output.mkdir(parents=True, exist_ok=True)
         self.headless = os.environ.get("DOGWALK_NO_PANEL", "") == "1"
+        self.physical_gate = os.environ.get("DOGWALK_PHYSICAL_GATE", "") == "1"
         self.inputs = deque()
         self.panel = None if self.headless else GamePanel(self.inputs.append, capture_pointer=not self.check)
         self.timeline = omni.timeline.get_timeline_interface()
@@ -165,7 +166,8 @@ class Session:
         if self.wheel_override is not None:
             command["left"], command["right"] = self.wheel_override
         if self.solver is None:
-            self.solver = self.run_robot(self.context, self.stage, self.folder, command, self.dt, self.motors)
+            self.solver = self.run_robot(self.context, self.stage, self.folder, command, self.dt, self.motors,
+                                         physical_gate=self.physical_gate)
             native = next(self.solver)
         else:
             native = self.solver.send(command)
@@ -269,8 +271,12 @@ class Session:
         else:
             self.wheel_override = (float(left), float(right))
 
-    def get_rgb(self, camera_path="/World/Rover/Base/FrontCamera", width=640, height=360):
-        """Render the released game at a perspective USD camera pose. Return an HxWx3 RGB array."""
+    def get_rgb(self, camera_path=None, width=640, height=360):
+        """Render the released game at a perspective USD camera pose (default: the robot's forward
+        camera). Return an HxWx3 RGB array."""
+        import robots
+        robot_camera = robots.on_stage(self.stage).camera
+        camera_path = camera_path or robot_camera
         if not (16 <= width <= 4096 and 16 <= height <= 4096):
             raise ValueError("Choose a camera resolution between 16 and 4096 pixels on each axis")
         camera = UsdGeom.Camera.Get(self.stage, camera_path)
@@ -278,7 +284,7 @@ class Session:
             raise ValueError(f"Expected a perspective camera at {camera_path}")
         t = UsdGeom.XformCache(Usd.TimeCode.Default()).GetLocalToWorldTransform(camera.GetPrim())
         # PhysX may publish transforms to Fabric. Use its measured rigid-body pose for the mounted camera.
-        if camera_path == "/World/Rover/Base/FrontCamera" and self.last_sync:
+        if camera_path == robot_camera and self.last_sync:
             pose = self.last_sync
             qw,qx,qy,qz = pose["wxyz"]
             body = Gf.Matrix4d(1.).SetRotate(Gf.Quatd(qw,qx,qy,qz))

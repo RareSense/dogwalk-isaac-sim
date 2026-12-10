@@ -1,0 +1,99 @@
+{
+  "frozen": "2026-12-04",
+  "release": {"name": "DOGWALK v1.0.4", "pack_sha256": "080dc628cf641d7ec12fdd6fc9e20a1a11add647a0a0afdcf3b442365fb79af9"},
+  "principles": [
+    "Limits are fixed before a candidate is judged against them, and are not loosened to make a candidate pass.",
+    "The release is the reference. Where it repeats exactly, the allowance comes from the release's own tolerances or shipped settings, not from guesswork.",
+    "The native player runs the release's own game code, so anything that code decides must match exactly. The wider 'translated' limits apply once that behaviour is rebuilt in the simulator.",
+    "Every limit has a held-back route or view that is never used while tuning a fix, and a fix only counts once it also passes there."
+  ],
+  "limits": [
+    {
+      "id": "M1",
+      "measures": "Quest states and input",
+      "checks": ["STORY-01", "STORY-02", "STORY-03", "STORY-04", "STORY-05", "STORY-06", "STORY-07", "STORY-08", "STORY-09"],
+      "limit": "Exact: the same quest and item-ownership transitions in the same order for the same inputs. No missing, extra or reordered transitions.",
+      "numbers": {"transition_order": "exact"},
+      "basis": "Three stock runs with the same inputs produced identical input and trace hashes; discrete story outcomes have no tolerance in the release.",
+      "reference": "build/native-gameplay-check/rtx/20ea4dcc753f/baseline.json; build/native-gameplay-check/item-orders/controller-coverage.json",
+      "holdout": "The 'alternate' item order and the mouse route are never used while fixing a quest step."
+    },
+    {
+      "id": "M2",
+      "measures": "World placements and contacts",
+      "checks": ["REF-06", "MAP-01", "MAP-02", "MAP-03", "MAP-04", "MAP-05"],
+      "limit": "Native pose translation within 1 mm of the release at the same tick. Collision roles exact: solids stay solid, pass-through stays pass-through, and probe contacts hit the same object.",
+      "numbers": {"position_m": 0.001, "collision_role": "exact"},
+      "basis": "Poses are copied from the release each tick, so any visible offset is a translation bug; 1 mm is below one pixel at every camera distance in the game.",
+      "reference": "build/native-gameplay-check/rtx/15fb0def7eb6 (south-bank contacts, 63 of 63); DEC4INV inventory",
+      "holdout": "Probe sets at banks and crossings not used while fixing (west bank is held back while the south bank is tuned, and vice versa)."
+    },
+    {
+      "id": "M3",
+      "measures": "Movement, leash and timing",
+      "checks": ["DOG-01", "DOG-02", "PAIR-01", "PAIR-05", "PAIR-06"],
+      "limit": "Native player: identical tick-level state for the same inputs (positions within 1 mm, transitions on the same tick). Translated behaviour: positions within 0.05 m along each test leg, state and gait transitions within 3 ticks, speeds within 5%, leash pull trigger and taut lengths within 0.05 m of the release, and the release's pull formula reproduced exactly.",
+      "numbers": {"native_position_m": 0.001, "native_transition_ticks": 0, "translated_position_m": 0.05,
+                  "translated_transition_ticks": 3, "translated_speed_ratio": 0.05, "leash_length_m": 0.05,
+                  "release_leash_max_m": 6.0, "release_dragging_distance_m": 5.5, "release_taut_at_m": 5.25,
+                  "release_pull_thresholds": {"road": 0.7, "ground": 0.8, "ice": 0.8, "snow": 0.9},
+                  "release_repeat_spread_m": 0.003},
+      "basis": "Same-input walks repeat bit-identically and the leash measurement repeats within 3 mm, so the release has almost no spread of its own. 0.05 m is about 17 times that spread and five times tighter than the release's own leash allowance (it treats the leash as taut 0.25 m early); three ticks (50 ms) is one presented frame of the native player. Release facts the leash must reproduce: the shipped scene sets the leash to 6.0 m (the script default is 6.5 m), so Pinda's dragging distance is 5.5 m; she is pulled once the previous tick's length exceeds threshold x 5.5 m (road 0.7, ground and ice 0.8, snow 0.9), with pull factor max((L/5.5 - threshold)/(1 - threshold), 0) uncapped above 1; the leash counts as taut at 5.25 m.",
+      "reference": "build/native-gameplay-check/leash-reference/reference-1 and reference-2 (official runner, release pack, run direction -1,-0.25): pull triggers at 4.419 m and 4.416 m on ground (formula 4.40 m), taut at 5.264 m both runs, steady pull with the dog at 5.21 m/s and Pinda dragged at 4.22 m/s, pull formula error 0.0. Gaits: gait-inputs; walks: rtx/20ea4dcc753f/baseline.json.",
+      "holdout": "build/native-gameplay-check/leash-reference/holdout-b (run direction -0.6,-0.8): pull triggers at 4.423 m, taut at 5.268 m. The west walking route for gaits. (holdout-a was rejected: the dog was blocked while the leash pulled.)"
+    },
+    {
+      "id": "M4",
+      "measures": "Camera and paper artwork",
+      "checks": ["LOOK-01", "LOOK-02", "LOOK-03", "LOOK-04", "LOOK-05"],
+      "limit": "Camera copied exactly (within 1 mm and 0.01 degrees, same field of view and clipping). Picture, compared with the release at the same moment in the same run at 1280x720 through the game camera: across the matched 3D views, the median colour error, 95th-percentile error and share of visibly different pixels stay within the release's own typical change for one shipped graphics option (1.6, 10.3 and 2.1%), and no single view exceeds the release's largest such change (7.2, 31 and 15.2%). Views where the release itself changes while paused are excluded and listed.",
+      "numbers": {"camera_position_m": 0.001, "camera_angle_deg": 0.01,
+                  "median_mean_error": 1.6, "median_p95_error": 10.3, "median_visible_share": 0.021,
+                  "max_mean_error": 7.2, "max_p95_error": 31.0, "max_visible_share": 0.152,
+                  "error_scale": "0-255 per channel; visible means a per-pixel error above 16"},
+      "basis": "DOGWALK ships three graphics options: shadow quality (DEFAULT or LOW), depth of field and anti-aliasing. A player who changes any one of them is still playing DOGWALK as shipped, so the largest change a single option makes at the same moment is the allowance for 'looks like the game'. Measured over 20 valid views of the alternate story route: shadows LOW median 1.5 (max 3.5), depth of field off median 0.4 (max 7.2, at views with a tree right in front of the camera, where the release's dithered foreground fade shows without blur), anti-aliasing off median 0.9 (max 2.4); the noise floor of the paused release is median 0.3. Pixel comparisons are only valid inside one run: separate windowed runs of the release drift apart.",
+      "reference": "build/native-gameplay-check/render-variation/variation.json (measurements/20261204-render-variation-4: 22 moments x 5 captures in one run; views at ticks 573 and 12600 excluded because the paused release itself changed); shadow-only repeat in shadow-only-variation.json",
+      "holdout": "Views from the 'story' route are held back; the reference views come from the 'alternate' route."
+    },
+    {
+      "id": "M5",
+      "measures": "Wildlife and temporary effects",
+      "checks": ["WORLD-01", "WORLD-02", "WORLD-03", "WORLD-05", "WORLD-06"],
+      "limit": "Native player: release events on the same tick (birds flee inside 4 m, reset outside 15 m, return after 30.017 s; footprints fade after about 12 s; ice lines follow the release's width curve). Translated: distances within 0.05 m and times within 3 ticks.",
+      "numbers": {"native_event_ticks": 0, "translated_distance_m": 0.05, "translated_event_ticks": 3},
+      "basis": "The native player runs the release's wildlife and effect code, so its events cannot drift; translated limits match M3.",
+      "reference": "DEC4WILD (41 birds, 2 carp, 164 of 164 probes); 690 footprints faded after about 12 s",
+      "holdout": "Birds outside the opening clearing and the far carp are held back while fixing wildlife."
+    },
+    {
+      "id": "M6",
+      "measures": "Sound, prompts and input latency",
+      "checks": ["SOUND-01", "SOUND-02", "SOUND-03", "SOUND-04", "UI-03"],
+      "limit": "Sound and prompts on the same game tick as the release. Presented audio may lead the picture by at most 45 ms and lag it by at most 125 ms. Integrated loudness of the same route within 1 LU of the release. Input reaches motion in the same number of ticks as the release.",
+      "numbers": {"audio_lead_ms": 45, "audio_lag_ms": 125, "loudness_lu": 1.0, "input_to_motion_ticks": 0},
+      "basis": "The native player runs the release's own mixer and input code, so game-time timing must match; the lead and lag limits are the detectability thresholds of ITU-R BT.1359-1; 1 LU is the usual tolerance for programme loudness.",
+      "reference": "DEC4AUDIO (game master mix and timestamped presentation); music-route",
+      "holdout": "The mouse route and the alternate music route."
+    },
+    {
+      "id": "M7",
+      "measures": "Playability on the RTX laptop",
+      "checks": ["FINAL-01", "FINAL-03"],
+      "limit": "Over a full story run on the RTX 4070 Laptop GPU: median frame interval at most 33.3 ms (30 fps), 95th percentile at most 50 ms, no stall over 250 ms outside scene loads, no crash and no audio dropout.",
+      "numbers": {"median_frame_ms": 33.3, "p95_frame_ms": 50.0, "max_stall_ms": 250.0},
+      "basis": "30 fps is the common minimum for console games; the release itself steps at 60 Hz. The limit is a playable floor, and the owner's feel review (M8) decides whether it is enough.",
+      "reference": "CAMMEDIA: 4.53 presented frames/s with comparison cameras (current candidate)",
+      "holdout": "A second full run on the other story route."
+    },
+    {
+      "id": "M8",
+      "measures": "How the game feels to play",
+      "checks": ["LOOK-06", "FINAL-02"],
+      "limit": "The owner plays the same five moments in both builds (opening clue, leash snag, Pinda recovery, pond cone, ending) and records any moment that changes what she understands, tries or feels. Each one is fixed or accepted by her with a paired clip.",
+      "numbers": {},
+      "basis": "An independent player familiar with the release is unavailable, so the owner is the reviewer. Feel cannot be reduced to a number; the measured limits above make sure the review is about feel rather than bugs.",
+      "reference": "REVIEW",
+      "holdout": "Her own different route (FINAL-02), played after the review fixes."
+    }
+  ]
+}

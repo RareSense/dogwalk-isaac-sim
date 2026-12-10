@@ -2,6 +2,11 @@ extends SceneTree
 
 # The published pack supplies the main scene and all gameplay assets. Attach
 # the requested observers alongside it so original save paths stay valid.
+#
+# Each flag below takes a script path and attaches it under a fixed node name.
+# `--measure` attaches a reference measurement from simulation/measure/, which
+# reads the release's own state and never changes it except through ordinary
+# player input.
 func _initialize() -> void:
 	call_deferred("attach_observer")
 
@@ -18,7 +23,8 @@ func attach_observer() -> void:
 	var scripts := {"--game-objects":"GameObjects", "--observer":"PondReplay",
 		"--character-visuals":"CharacterVisuals", "--world-inventory":"SceneInventory",
 		"--check-gameplay":"GameplayCheck", "--check-quests":"QuestCheck", "--frame-check":"FrameCheck",
-		"--native-effects":"NativeEffects", "--native-state":"NativeState", "--wildlife-poses":"WildlifePoses", "--walking-test":"WalkingTest"}
+		"--native-effects":"NativeEffects", "--native-state":"NativeState", "--wildlife-poses":"WildlifePoses", "--walking-test":"WalkingTest",
+		"--measure":"Measurement"}
 	for flag in scripts:
 		var at := args.find(flag)
 		if at >= 0 and at + 1 < args.size():

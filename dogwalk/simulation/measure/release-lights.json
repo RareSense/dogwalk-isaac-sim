@@ -1,0 +1,9 @@
+{
+  "source": ".source/source/levels/world.tscn, WorldEnvironment/LightAreaEnvironment: light_color of each DirectionalLight3D (Godot sRGB Color values; energies 1.2, 0.656, 0.29, 0.45 are already in the stage as energy x 650)",
+  "colours": {
+    "Sun": [1.0, 0.938667, 0.08],
+    "SunSoft": [1.0, 0.727, 0.09],
+    "EnvironmentLights": [0.0693, 0.483615, 0.99],
+    "EnvironmentLights2": [0.6693, 0.799603, 0.97]
+  }
+}

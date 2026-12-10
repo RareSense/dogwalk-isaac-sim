@@ -1,0 +1,18 @@
+{
+ "lut": "lut_world_01.png",
+ "exposure_stops": 0.75,
+ "fog": false,
+ "glow": false,
+ "dof": true,
+ "fxaa": false,
+ "provenance": {
+  "fitted": "2026-12-04, simulation/measure/fit_release_grade.py --lights on look-study-20261204-b (look_study.py, RTX laptop): the 18 camera-acceptance views at 640x360, the installed lights",
+  "result": "whole-frame mean error 27.6 with the release's grade at 2^+0.75 (installed light colours); 28.7 with the release's own linear light colours at 2^+1.25; 25.8 with a fitted light balance that switches SunSoft almost off (not adopted)",
+  "earlier": "look-study-20261204, 3 creek views: 23.7 at 2^+1.00 against 78.4 for RTX's own tone mapping in the same headless renders",
+  "fog_and_glow": "no measurable gain on the creek views; off until wide views decide",
+  "caveat": "the studies pose the game from a fixed trace frame, not the release's characters at those views, so content differences are inside every number",
+  "units": "exposure_stops scales RTX's linear HdrColor into the release's units before its AgX tone mapping (picture_compose.ReleaseGrade)",
+  "dof": "2026-12-09: the release's near depth of field, measured on the untouched release (simulation/measure/dof_reference.gd) and ported from Godot 4.4's bokeh_dof (release_dof.py); offline on the 13668 story view it cuts the error against the release from 30.2 to 27.6",
+  "fxaa": "2026-12-09: the release's FXAA (on by default, settings.gd ss_aa) ported from Godot 4.4's tonemap.glsl (release_fxaa.py, matching a line-by-line transcription to 1e-12; GPU within one level); off until a player run measures it (run_native_gameplay --fxaa)"
+ }
+}

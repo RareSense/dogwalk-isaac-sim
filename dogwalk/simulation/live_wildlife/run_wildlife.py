@@ -171,6 +171,7 @@ def play(smoke=False):
     from omni.physx import get_physx_interface
     from pxr import Sdf
     sys.path.insert(0,str(native_folder))
+    import robots
     from run_scene import Controls
     ctx=omni.usd.get_context()
     ctx.disable_save_to_recent_files()
@@ -190,7 +191,7 @@ def play(smoke=False):
             inputs=carb.input.acquire_input_interface()
             subscription=inputs.subscribe_to_keyboard_events(keyboard,controls.key)
             controls.show_camera()
-        visitor_path='/World/Rover/Base' if args.visitor=='rover' else '/World/Characters/Dog'
+        visitor_path=robots.on_stage(stage).base if args.visitor=='rover' else '/World/Characters/Dog'
         phys=get_physx_interface();last=0.;steps=updates=0;visibility={}
         timeline.play();timeline.commit()
         while app.is_running():

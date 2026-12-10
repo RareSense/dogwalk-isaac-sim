@@ -125,6 +125,11 @@ class CharacterModels:
                 continue
             state = self.states[key]
             visibility.Set(UsdGeom.Tokens.inherited if state["visible"] else UsdGeom.Tokens.invisible, time)
+            if not state["visible"] and time.IsDefault():
+                # Hidden (most of Pinda's 24 mouth shapes, her tears, the treat): its points are written again the
+                # frame it shows. Each skipped piece saves three USD changes a frame (profile 12-08: Kit's render
+                # call grows with the changes it syncs). Time-sampled exports still write every frame.
+                continue
             transform = spaces[key.split("/")[0]] @ z_up_transform(state["transform"])
             linear = transform[:3,:3]
             normal_map = np.linalg.pinv(linear)

@@ -1,12 +1,14 @@
 """Portable native rigid bodies and mechanisms for parts that were animation or scenery in the game."""
-from pathlib import Path
 import math
 import re
 import numpy as np
-from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics as P, UsdShade, Vt
+from pxr import Gf, Usd, UsdGeom, UsdPhysics as P, UsdShade
 from export_world import array3
 from isaac_objects import editable_root, usd_matrix
 from simulation.world_physics import mark, bind, binding, mesh_contact, PROFILES, properties
+
+# Maximum leash length in the shipped DOGWALK scene (release v1.0.4), measured 2026-12-04.
+RELEASE_LEASH_MAX_M = 6.0
 
 def world_matrix(prim):
     return np.asarray(UsdGeom.XformCache(0).GetLocalToWorldTransform(prim)).T
@@ -208,7 +210,10 @@ def author_objects(stage,world):
                               (dog,tether.CreateBody1Rel(),tether.CreateLocalPos1Attr(),ends[1])):
         rel.SetTargets([owner.GetPath()])
         att.Set(Gf.Vec3f(UsdGeom.XformCache(0).GetLocalToWorldTransform(owner).GetInverse().Transform(Gf.Vec3d(*pos))))
-    tether.CreateMinDistanceAttr(0.);tether.CreateMaxDistanceAttr(6.5)
-    tether.GetPrim().SetCustomDataByKey('provenance','6.5 m maximum from the released player controller; native endpoint constraint')
+    # The shipped scene overrides the player script's 6.5 m default with 6.0 m, measured in the running
+    # release (build/native-gameplay-check/leash-reference). The release treats the leash as taut from 5.25 m.
+    tether.CreateMinDistanceAttr(0.);tether.CreateMaxDistanceAttr(RELEASE_LEASH_MAX_M)
+    tether.GetPrim().SetCustomDataByKey('provenance',f'{RELEASE_LEASH_MAX_M} m maximum read from the running release '
+                                        '(scene value; the script default is 6.5 m); native endpoint constraint')
     mark(stage.GetPrimAtPath('/World/Characters/LeashMesh'),'leash','rope','recorded_cable_with_endpoint_constraint')
     return {'fallen_logs':len(roots),'firepit_pieces':len(pieces)}

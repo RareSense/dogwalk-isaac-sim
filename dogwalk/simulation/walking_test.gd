@@ -162,8 +162,9 @@ func terminal(ok: bool, why: String) -> void:
 		"final_item_states":last_items,"credit_slides_seen":credit_slides.size(),"credit_slides_in_release":expected_slides,
 		"credit_slide_order":credit_order,"last_video_position_s":largest_video_position,
 		"returned_to_title":credits_finished,"next_new_game_started":next_game_started,
-		"next_game_gate":next_game_gate,
-		"input_source":"Relative mouse motion, left click, Enter and Escape." if route=="mouse" else "Joypad axes and button events plus Escape. Original release controllers govern movement and story.",
+		"next_game_gate":next_game_gate,"camera_pan_response":pan_response,"mouse_curve":curve,"focus_loss":focus_result,
+		"magnet_zone":str(magnet_zone.get_path()) if magnet_zone else "","magnet_zone_entered":zone_entered,"magnet_zone_left":zone_left,
+		"input_source":"Relative mouse motion, left click, Enter and Escape." if route=="mouse" else "Joypad axes and button events plus Escape, and the WASD pan keys on the camera route. Original release controllers govern movement and story.",
 		"checkpoints":0,"renderer":RenderingServer.get_current_rendering_method(),"engine":Engine.get_version_info().string}
 	var output:=FileAccess.open(out_dir.path_join("walking.json"),FileAccess.WRITE)
 	output.store_string(JSON.stringify(report,"  "))
@@ -243,6 +244,256 @@ func walk_to(goal: Vector2, tolerance:=.65) -> void:
 	if ctx.pinda.leash_length>4. and ctx.pinda.current_character_state==ctx.pinda.character_states.CATCHING_UP:
 		speed=.64
 	steer((next-at).normalized()*speed)
+
+## Route "camera" (checklist LOOK-03): free control with the release's camera inputs. Walk away, pan
+## the camera with each released pan key (WASD; the right stick does the same), walk back the other way,
+## then walk into the nearest camera magnet zone and out again. The native player compares its camera
+## with the release's camera on every frame meanwhile (simulation/camera_follow.py).
+const PAN_KEYS := [["Pan Right", KEY_D], ["Pan Left", KEY_A], ["Pan Up", KEY_W], ["Pan Down", KEY_S]]
+const PAN_HOLD_S := 1.2
+const PAN_SETTLE_S := 0.8
+var pan_index := 0
+var pan_response := {}
+var pan_released := {}
+var magnet_zone: Node3D
+var zone_entered := false
+var zone_left := false
+
+func press_key(code: int, down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = code as Key
+	ev.physical_keycode = code as Key
+	ev.pressed = down
+	send(ev, ["key", OS.get_keycode_string(code as Key), down])
+
+func nearest_magnet_zone(from: Vector3) -> Node3D:
+	var best: Node3D = null
+	for node in get_tree().current_scene.find_children("*", "Area3D", true, false):
+		var script: Script = node.get_script()
+		if script and script.get_global_name() == &"CameraMagnetZone" and not node.disabled:
+			if best == null or node.global_position.distance_to(from) < best.global_position.distance_to(from):
+				best = node
+	return best
+
+func camera_route() -> void:
+	var camera: Node = ctx.camera
+	if stage == "free control":
+		steer(Vector2(1., -.25) if age < 3. else Vector2.ZERO)
+		if age >= 3.5:
+			change("pan")
+	elif stage == "pan":
+		var action: String = PAN_KEYS[pan_index][0]
+		if age < PAN_HOLD_S:
+			if not pan_response.has(action):
+				press_key(PAN_KEYS[pan_index][1], true)
+				pan_response[action] = 0.
+			pan_response[action] = maxf(pan_response[action], camera.camera_pan_input.length())
+		elif not pan_released.has(action):
+			press_key(PAN_KEYS[pan_index][1], false)
+			pan_released[action] = true
+		elif age >= PAN_HOLD_S + PAN_SETTLE_S:
+			pan_index += 1
+			age = 0.
+			if pan_index >= PAN_KEYS.size():
+				change("reverse")
+	elif stage == "reverse":
+		steer(Vector2(-1., .25) if age < 3. else Vector2.ZERO)
+		if age >= 3.5:
+			magnet_zone = nearest_magnet_zone(ctx.chocomel.global_position)
+			if magnet_zone == null:
+				terminal(false, "No enabled camera magnet zone in the scene")
+				return
+			change("into magnet zone")
+	elif stage == "into magnet zone":
+		walk_to(flat(magnet_zone.global_position), .5)
+		if camera.inside_camera_interst_zone:
+			zone_entered = true
+			change("out of magnet zone")
+	elif stage == "out of magnet zone":
+		walk_to(flat(free_origin))
+		if not camera.inside_camera_interst_zone:
+			zone_left = true
+			var panned: bool = PAN_KEYS.all(func(entry): return pan_response.get(entry[0], 0.) > .2)
+			terminal(panned and zone_entered and zone_left, "Camera pans, a reversal and a magnet zone crossed both ways")
+			return
+	if age > 60.:
+		terminal(false, "Timed out in " + stage)
+
+## Route "mouse-curve" (checklist UI-03): the steering response to mouse moves from small to large, as
+## the Isaac game panel sends them (pond_replay.gd host_input "relative"), at two panel sizes. The
+## release steers by screen pixels: each move adds pixels / 1920 x 2 x sensitivity to its mouse vector
+## (input_controller.gd), whatever the window size, so the response must not depend on the panel size.
+const MOUSE_STEPS_PX := [1., 2., 4., 8., 16., 32., 64., 128., 256.]
+const PANEL_WIDTHS_PX := [1000., 1920.]
+const CURVE_SETTLE_FRAMES := 3  # the move is applied on the next frame; wait a little longer
+var curve := []
+var curve_step := 0
+var curve_wait := -1
+
+func mouse_curve() -> void:
+	if age < 1.:
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		terminal(false, "The release did not capture the mouse in gameplay")
+		return
+	var steps := MOUSE_STEPS_PX.size()
+	if curve_step >= PANEL_WIDTHS_PX.size() * steps:
+		focus_loss()
+		return
+	var width: float = PANEL_WIDTHS_PX[curve_step / steps]
+	var px: float = MOUSE_STEPS_PX[curve_step % steps]
+	if curve_wait < 0:
+		controls.mouse_vector = Vector2.ZERO
+		get_node("/root/PondReplay").host_input(JSON.stringify(
+			{"kind":"relative", "dx":px / width, "dy":0., "screen_dx":px, "screen_dy":0.}))
+		curve_wait = CURVE_SETTLE_FRAMES
+	elif curve_wait > 0:
+		curve_wait -= 1
+	else:
+		curve.append({"panel_width_px":width, "move_px":px, "response":controls.mouse_vector.x,
+			"release":px / 1920. * 2. * controls.mouse_sensitivity})
+		curve_wait = -1
+		curve_step += 1
+
+## Route "contacts" (checklist MAP-03): where the released characters are blocked, map-wide. On a grid
+## over the map, each character's collider (as spheres, contact_body) stands on the first surface below
+## the cell, lifted CONTACT_LIFT_M, and the release's physics reports which solid bodies (with the
+## character's collision mask) and which pass-through areas it touches. The native player then asks
+## Isaac's PhysX the same about the same spheres (simulation/contact_grid.py).
+const CONTACT_CELL_M := .5
+const CONTACT_REGION := Rect2(-90., -85., 190., 180.)   # x and z in metres, as make_nav
+const CONTACT_LIFT_M := .1
+const CONTACT_ROWS_PER_FRAME := 6
+## Hits asked for per sphere query. A query that returns this many may have more: the cell is flagged
+## ("capped_solid", "capped_areas") and the Isaac side only checks that the listed ones are there too.
+const CONTACT_MAX_HITS := 32
+var contact_file: FileAccess
+var contact_row := 0
+var contact_actors := {}
+
+func contact_body(collider: CollisionShape3D) -> Dictionary:
+	# The character's collider as spheres: its radius and the sphere centres' heights above the character's
+	# origin. Chocomel collides as one sphere; Pinda's upright capsule becomes centres spaced at most half a
+	# radius apart (the stack lies within about 3% of a radius of the capsule's surface).
+	var centre := collider.position.y
+	if collider.shape is SphereShape3D:
+		var sphere: SphereShape3D = collider.shape
+		return {"radius": sphere.radius, "heights": [centre], "shape": "sphere"}
+	var capsule: CapsuleShape3D = collider.shape
+	var first := centre - capsule.height / 2. + capsule.radius
+	var last := centre + capsule.height / 2. - capsule.radius
+	var count := maxi(1, ceili((last - first) / (capsule.radius / 2.)) + 1)
+	var heights := []
+	for i in count:
+		heights.append(first if count == 1 else lerpf(first, last, float(i) / (count - 1)))
+	return {"radius": capsule.radius, "heights": heights, "shape": "capsule", "height": capsule.height}
+
+func contact_area_layers() -> Dictionary:
+	# Every pass-through area's collision layer. A sphere query reports an area only when its layer shares a
+	# bit with the query's mask, so the Isaac side needs these to apply each character's mask to its triggers.
+	var layers := {}
+	for node in get_tree().root.find_children("*", "Area3D", true, false):
+		layers[str(node.get_path())] = (node as Area3D).collision_layer
+	return layers
+
+func contact_route() -> void:
+	if age < 1.:
+		return
+	var space: PhysicsDirectSpaceState3D = ctx.chocomel.get_world_3d().direct_space_state
+	var exclude: Array[RID] = [ctx.chocomel.get_rid(), ctx.pinda.get_rid()]
+	if contact_file == null:
+		for label in ["Dog", "Child"]:
+			var actor: CollisionObject3D = ctx.chocomel if label == "Dog" else ctx.pinda
+			var body := contact_body(actor.get_node("CollisionShape"))
+			body.mask = actor.collision_mask
+			contact_actors[label] = body
+		contact_file = FileAccess.open(out_dir.path_join("contacts-release.jsonl"), FileAccess.WRITE)
+		contact_file.store_line(JSON.stringify({"cell_m": CONTACT_CELL_M, "lift_m": CONTACT_LIFT_M,
+			"region": [CONTACT_REGION.position.x, CONTACT_REGION.position.y, CONTACT_REGION.size.x, CONTACT_REGION.size.y],
+			"actors": contact_actors, "max_hits": CONTACT_MAX_HITS, "area_layers": contact_area_layers()}))
+	var columns := int(CONTACT_REGION.size.x / CONTACT_CELL_M)
+	var rows := int(CONTACT_REGION.size.y / CONTACT_CELL_M)
+	var ray := PhysicsRayQueryParameters3D.new()
+	ray.exclude = exclude
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.exclude = exclude
+	for _r in CONTACT_ROWS_PER_FRAME:
+		if contact_row >= rows:
+			contact_file.close()
+			terminal(true, "Contact grid written for %d x %d cells" % [columns, rows])
+			return
+		var z := CONTACT_REGION.position.y + (contact_row + .5) * CONTACT_CELL_M
+		for c in columns:
+			var x := CONTACT_REGION.position.x + (c + .5) * CONTACT_CELL_M
+			var cell := {"x": snappedf(x, .001), "z": snappedf(z, .001)}
+			for label in contact_actors:
+				var actor: Dictionary = contact_actors[label]
+				ray.collision_mask = actor.mask
+				ray.from = Vector3(x, 30., z)
+				ray.to = Vector3(x, -30., z)
+				var ground := space.intersect_ray(ray)
+				if ground.is_empty():
+					continue
+				var origin: float = ground.position.y + CONTACT_LIFT_M
+				var solid := {}
+				var areas := {}
+				var capped_solid := false
+				var capped_areas := false
+				var sphere := SphereShape3D.new()
+				sphere.radius = actor.radius
+				probe.shape = sphere
+				for h in actor.heights:
+					probe.transform = Transform3D(Basis.IDENTITY, Vector3(x, origin + h, z))
+					probe.collision_mask = actor.mask
+					probe.collide_with_bodies = true
+					probe.collide_with_areas = false
+					var solid_hits := space.intersect_shape(probe, CONTACT_MAX_HITS)
+					capped_solid = capped_solid or solid_hits.size() >= CONTACT_MAX_HITS
+					for hit in solid_hits:
+						solid[str(hit.collider.get_path())] = true
+					probe.collide_with_bodies = false
+					probe.collide_with_areas = true
+					var area_hits := space.intersect_shape(probe, CONTACT_MAX_HITS)
+					capped_areas = capped_areas or area_hits.size() >= CONTACT_MAX_HITS
+					for hit in area_hits:
+						areas[str(hit.collider.get_path())] = true
+				var entry := {"origin_y": snappedf(origin, .001), "solid": solid.keys(), "areas": areas.keys()}
+				if capped_solid:
+					entry.capped_solid = true
+				if capped_areas:
+					entry.capped_areas = true
+				cell[label] = entry
+			if cell.size() > 2:
+				contact_file.store_line(JSON.stringify(cell))
+		contact_row += 1
+
+## After the curve: a key held through the panel is let go when the panel loses focus (GamePanel.focus_changed
+## sends {"kind": "release"}), so the dog does not keep walking or the camera keep panning on its own.
+var focus_step := 0
+var focus_result := {}
+
+func focus_loss() -> void:
+	var bridge := get_node("/root/PondReplay")
+	if curve_wait > 0:
+		curve_wait -= 1
+		return
+	match focus_step:
+		0:
+			bridge.host_input(JSON.stringify({"kind":"key", "name":"W", "pressed":true}))
+		1:
+			focus_result["held_before"] = Input.is_action_pressed("Pan Up")
+			bridge.host_input(JSON.stringify({"kind":"release"}))
+		2:
+			focus_result["held_after_focus_loss"] = Input.is_action_pressed("Pan Up")
+			var worst := 0.
+			for row in curve:
+				worst = maxf(worst, absf(row.response - row.release))
+			var released: bool = focus_result.held_before and not focus_result.held_after_focus_loss
+			terminal(worst < 1e-6 and released, "Mouse steering per screen pixel matches the release at every move "
+				+ "size and panel size; a held key is let go when the panel loses focus")
+			return
+	focus_step += 1
+	curve_wait = CURVE_SETTLE_FRAMES
 
 func item(label: String) -> Node:
 	var ids: Dictionary=get_node("/root/Constants").interactable_ids
@@ -508,7 +759,13 @@ func _process(delta: float) -> void:
 			free_origin=ctx.chocomel.global_position
 			change("free control")
 		roam_distance=maxf(roam_distance,free_origin.distance_to(ctx.chocomel.global_position))
-		if route in ["east","west","mouse"]:
+		if route=="camera":
+			camera_route()
+		elif route=="mouse-curve":
+			mouse_curve()
+		elif route=="contacts":
+			contact_route()
+		elif route in ["east","west","mouse"]:
 			var sign_x:=-1. if route=="west" else 1.
 			steer(Vector2(sign_x,-.25) if age<4. else Vector2(-.4*sign_x,.8) if age<9. else Vector2.ZERO)
 			if age>=11.:
