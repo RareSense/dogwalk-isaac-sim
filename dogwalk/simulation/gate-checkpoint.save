@@ -1,0 +1,3 @@
+{"node":"/root/GameStatus","items_status":{"11":2,"12":0,"13":0,"14":0},"gate_opened":false}
+{"node":"/root/Game/World/Player","pinda_pos_x":15.9244050979614,"pinda_pos_y":0.0141633879393339,"pinda_pos_z":35.7928466796875}
+{"node":"/root/Game/World/Player/Pinda","mood":10.0,"stamina":10.0,"current_character_state":1,"pompom_scale_down_factor":0.0}

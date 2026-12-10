@@ -209,9 +209,31 @@ def main():
                              "water; the game's invisible creek box still keeps bodies from driving in from the banks")
     parser.add_argument("--robot-route",type=Path,
                         help="With --robot: JSON legs [{seconds, forward_m_s, turn_rad_s}] driven on the game's clock "
-                             "(default: standing still). `gate-blocking`, with --physical-gate: stand still until the "
-                             "release has held Pinda at the gate for 4 s, then drive off for 2.5 s, ahead or back, "
-                             "whichever way is clear (native_robot.GateBlocker, the co-sim's story-blocking check)")
+                             "(default: standing still). `gate-blocking`, with --physical-gate: the robot in the log 02 "
+                             "video, the same as --controller controllers/gate_blocker.py")
+    parser.add_argument("--controller",type=Path,metavar="FILE",
+                        help="With --robot: drive the robot with your own controller, a Python file with make_controller() "
+                             "(robot_control.py describes what it is given each step and what it answers; "
+                             "controllers/gate_blocker.py is the robot in the log 02 video)")
+    parser.add_argument("--encounter",action="store_true",
+                        help="Play the gate scene of the log 02 video (gate_encounter.py): Continue loads a checkpoint "
+                             "the release saved just before the gate, Chocomel walks on, Pinda opens the gate, and the "
+                             "Jackal, starting in the gate's swing as in the video, can hold it. Sets --robot, "
+                             "--physical-gate and --robot-start gate-swing. Drive with the robot keys (--robot-keys, the "
+                             "default; R goes back to the checkpoint) or with a --controller. Every attempt is a line "
+                             "of OUTPUT/encounter.jsonl")
+    parser.add_argument("--dog",choices=["walk","player"],default="walk",
+                        help="With --encounter: the walking test walks Chocomel (walk), or you play him with the game's "
+                             "own controls and press Continue yourself (player)")
+    parser.add_argument("--attempts",type=int,metavar="N",
+                        help="With --encounter and a --controller: stop after N attempts, back at the checkpoint after each")
+    parser.add_argument("--attempt-seconds",type=float,default=None,metavar="S",
+                        help="With --encounter: an attempt ends after S game seconds if the walk has not gone on through "
+                             "the gate by then (default: gate_encounter.TIME_LIMIT_S)")
+    parser.add_argument("--save-gate-checkpoint",type=int,metavar="N",
+                        help="With --check story-route: once the dog reaches gate trail point N, save the game as the "
+                             "release does and stop. OUTPUT/saves/savegame_0.save is the encounter's checkpoint "
+                             "(simulation/gate-checkpoint.save was made with N=6)")
     parser.add_argument("--robot-keys",action="store_true",
                         help="With --robot: drive the robot by hand in the player's panel and save takes for robot "
                              "learning (robot_teleop.py: I/K forward and back, J/L turn, V view behind the robot, R back "
@@ -274,6 +296,24 @@ def main():
                              "does, as ambient that nothing occludes (world.tscn turns on neither SSAO nor SDFGI; "
                              "release_sky.unshadow_sky); a LOOK-02 trial until look studies decide")
     args=parser.parse_args()
+    folder=Path(__file__).resolve().parents[1]
+    if args.robot_route is not None and str(args.robot_route)=="gate-blocking":
+        args.controller,args.robot_route=folder/"controllers"/"gate_blocker.py",None   # the robot in the log 02 video
+    if args.encounter:
+        if args.check:parser.error("--encounter is play, not a walking check")
+        args.robot=args.physical_gate=True
+        args.robot_keys=args.robot_keys or not args.controller
+        args.robot_start=args.robot_start or "gate-swing"
+        if args.task=="drive freely":args.task="gate encounter"
+    elif args.attempts is not None or args.attempt_seconds is not None or args.dog!="walk":
+        parser.error("--attempts, --attempt-seconds and --dog go with --encounter")
+    if args.controller and not args.robot:parser.error("--controller requires --robot")
+    if args.controller and (args.robot_keys or args.robot_route):
+        parser.error("--controller, --robot-keys and --robot-route each drive the robot; choose one")
+    if args.attempts is not None and (not args.controller or args.attempts<1):
+        parser.error("--attempts takes a positive number and goes with a --controller")
+    if args.save_gate_checkpoint is not None and args.check!="story-route":
+        parser.error("--save-gate-checkpoint goes with --check story-route")
     if args.robot_keys and not args.robot:parser.error("--robot-keys requires --robot")
     if args.robot_keys and args.robot_route:parser.error("--robot-keys and --robot-route both drive the robot; choose one")
     if args.robot_keys and args.headless and not args.robot_keys_script:
@@ -281,7 +321,7 @@ def main():
     if (args.robot_keys_script or args.takes) and not args.robot_keys:
         parser.error("--robot-keys-script and --takes go with --robot-keys")
     if not 1<=args.take_ticks<=12:parser.error("--take-ticks must be 1 to 12")
-    if args.headless and not args.check:parser.error("--headless requires a walking check")
+    if args.headless and not (args.check or args.encounter):parser.error("--headless requires a walking check or --encounter")
     if args.record and not args.check:parser.error("--record requires a walking check")
     if args.film_robot and not (args.robot and args.check):parser.error("--film-robot requires --robot and a walking check")
     if args.film_offset:
@@ -293,7 +333,6 @@ def main():
         parser.error("--compare-seconds needs a walking check and an increasing time interval")
     if args.realtime and (not args.check or args.compare_seconds):
         parser.error("--realtime is for walking checks without --compare-seconds (the side-by-side clip needs 3 ticks per picture)")
-    folder=Path(__file__).resolve().parents[1]
     if args.sky!="built":
         # Before Kit starts: the release sky's texture and calibration come from the RTX (check_release_sky.py).
         sys.path.insert(0,str(folder))
@@ -370,7 +409,7 @@ def main():
     gpu_checks=gpu_mismatches=0
     clip_complete=False
     observer_product=observer_rgb=observer_depth=observer_ids=None
-    driver=robot_camera=route=game_clock=water=rendermode_at_start=clearance=behind=None
+    driver=robot_camera=route=game_clock=water=rendermode_at_start=None
     # --robot-keys (robot_teleop.py): the panel's robot keys, optional scripted keys, the takes, the session that acts
     # on the keys (view, reset, takes) and the reset (native_robot.RobotReset). The keys exist before the panel does.
     robot_keys=robot_script=takes=robot_session=robot_home=None
@@ -378,8 +417,14 @@ def main():
         from simulation.robot_teleop import RobotKeys,ScriptedKeys
         robot_keys=RobotKeys()
         robot_script=ScriptedKeys.load(args.robot_keys_script) if args.robot_keys_script else None
-    # Option (b): the gate as Isaac measures it (sent to the game each step), the game's answer, and the policy.
-    gate_physical=gate_hold=gate_angle=blocker=None
+    # Option (b): the gate as Isaac measures it (sent to the game each step) and the game's answer.
+    gate_physical=gate_hold=gate_angle=None
+    # --controller (robot_control.py): the controller, its lidar, the last observation it was given, and whether it
+    # still waits for its first reset (without --encounter, at the first observation).
+    controller=controller_lidar=observation=None
+    controller_fresh=True
+    # --encounter (gate_encounter.py): the attempts, the robot's contacts with the characters, the leaf's shut pose.
+    encounter=character_contacts=leaf_home=None
     code=1
     try:
         import omni.usd
@@ -388,6 +433,7 @@ def main():
         from pxr import Gf, Usd, UsdGeom, UsdPhysics
         from omni.kit.viewport.utility import get_active_viewport
         from simulation.native_gameplay import NativeGameplay
+        from simulation.native_effects import LOGO_TEXTURES
         from simulation.camera_follow import FollowRecord, follow_error
         from simulation.world_follow import WorldFollowRecord, objects_in_view
         from isaac_objects import ITEMS
@@ -486,7 +532,16 @@ def main():
         if use_gpu:
             from simulation.gpu_present import GpuPresenter, matches_cpu
         render_size=None
-        game=Game(folder,output,check=args.check or "",native=True)
+        game=Game(folder,output,check=args.check or "",native=True,
+                  walk="gate-encounter" if args.encounter and args.dog=="walk" else None,
+                  walk_save_at=args.save_gate_checkpoint)
+        if args.encounter:
+            # Before the release reaches its title: Continue must find the checkpoint.
+            from simulation.gate_encounter import TIME_LIMIT_S,Encounter
+            encounter=Encounter(game,output,limit_s=args.attempt_seconds or TIME_LIMIT_S,attempts=args.attempts,
+                                tags={"session":time.strftime("%Y-%m-%dT%H:%M:%S"),"start":args.robot_start,
+                                      "driver":args.controller.name if args.controller else "keys","dog":args.dog},
+                                log=lambda line:print(line,flush=True))
         pid=game.started.result()
         if pid!=os.getpid(): raise RuntimeError("The native game host is outside the Isaac process")
         if args.check: log=(output/"native.jsonl").open("w",encoding="utf-8")
@@ -506,8 +561,9 @@ def main():
         # game ticks, so the game keeps real-time speed down to 7.5 pictures a second instead of slowing
         # down (at most 3 ticks a picture made it run at about 44% speed at 9 pictures a second). Without the
         # overlap, extra ticks would lengthen the very frames they catch up for. Checks advance exactly 3
-        # ticks a picture (game time then runs slower than the wall clock), unless --realtime.
-        paced=not args.check or args.realtime
+        # ticks a picture (game time then runs slower than the wall clock), unless --realtime, and so does a
+        # --controller: each of its steps is 3 game ticks however long the picture takes.
+        paced=not (args.check or args.controller) or args.realtime
         pipeline=args.pipeline or args.realtime or (not args.check and not args.no_pipeline)
         max_ticks=MAX_TICKS_PLAY if pipeline else 3
         # A game step already running on the game thread (--pipeline): (future, ticks it advances).
@@ -515,6 +571,20 @@ def main():
         # A rendered picture still to compose and present (FINAL-03 overlap): the next frame's game step and stage
         # update run while the GPU renders it. Run it before Kit updates again or the render product changes.
         deferred=None
+
+        def controller_observation(frame,start_tick):
+            """What a --controller is given this step (robot_control.py); None until the robot's body exists."""
+            pose=robot_pose(driver.robot)
+            if not pose["position"]:return None
+            camera=robot_camera.read() if wants_camera else None
+            ranges=controller_lidar.scan() if controller_lidar else None
+            actors={name:[round(float(v),4) for v in world.actor_roots[actor].GetAttribute("xformOp:translate").Get()]
+                    for actor,name in (("Child","pinda"),("Dog","chocomel"))}
+            return robot_control.observation((frame["tick"]-start_tick)/60.,pose,driver.command,clearance_ahead(driver.robot),
+                                             clearance_ahead(driver.robot,backwards=True),
+                                             None if ranges is None else (controller_lidar.azimuth,ranges),
+                                             None if camera is None or camera[0] is None else camera,
+                                             gate_physical,bool(gate_hold),frame["world"].get("gate_beat",""),actors)
 
         def start_step():
             """Start the released game's next step if it is due. Returns (future, ticks) or None."""
@@ -533,6 +603,10 @@ def main():
         while app.is_running():
             if args.stop_after is not None and tick/60.>args.stop_after:
                 print(f"DOGWALK native player: game time passed --stop-after {args.stop_after:g} s; stopping",flush=True)
+                break
+            if encounter and encounter.done:
+                print("DOGWALK encounter: all",len(encounter.finished),"attempts have ended; stopping",flush=True)
+                code=0
                 break
             if ctx.get_stage_id() and ctx.get_stage()!=stage:
                 print("DOGWALK native player: the stage was replaced; stopping",flush=True)
@@ -579,14 +653,19 @@ def main():
                 pending=start_step()
             with profile.stage("stage_update"):
                 if world is None:
+                    # The release's art licence leaves its logos out: a shared player has no logo art of its own, and
+                    # writes it from the game it runs before the title needs it.
+                    logos={str(folder/"data"/name):res for name,res in LOGO_TEXTURES.items() if not (folder/"data"/name).is_file()}
+                    if logos:print("DOGWALK logo art from the game file",json.dumps(game.export_textures(logos).result()),flush=True)
                     world=NativeGameplay(stage,scene_folder,folder/"data",frame,robot=args.robot,
                                          physical_gate=args.physical_gate,fabric_wildlife=args.fabric_wildlife)
                     if args.robot or args.physical_gate:
                         from simulation.native_robot import GameClock
                         game_clock=GameClock()   # dynamic bodies need physics on the game's clock
                     if args.robot:
-                        from simulation.native_robot import (GateBlocker,Route,RobotCamera,RobotDriver,clearance_ahead,
-                                                             lidar_drawing,robot_pose)
+                        from simulation.native_robot import (RestPose,Route,RobotCamera,RobotDriver,RobotReset,
+                                                             clearance_ahead,lidar_drawing,robot_pose)
+                        from simulation.robot_film import LidarRecorder
                         driver=RobotDriver(stage)
                         if args.controller_multiplier is not None:
                             import dataclasses
@@ -599,21 +678,20 @@ def main():
                         from simulation.native_robot import cap_robot_speeds
                         print("DOGWALK robot speed caps",json.dumps(cap_robot_speeds(stage,driver.robot)),flush=True)
                         print("DOGWALK lidar drawing",json.dumps({"shown":args.lidar_lines,"lidars":lidars_drawn}),flush=True)
-                        if args.robot_route and str(args.robot_route)=="gate-blocking":
-                            if not args.physical_gate:raise SystemExit("--robot-route gate-blocking needs --physical-gate")
-                            # The heading to drive off along: the placement's, when it was the gate experiment's.
-                            heading=None
-                            if args.robot_start=="gate-swing":
-                                import gate_scenario
-                                heading=gate_scenario.start_pose_world(next(c for c in gate_scenario.CASES if c.name=="blocked"))[2]
-                            blocker=GateBlocker(heading_deg=heading)
-                            route=Route.standing()
-                        else:
-                            route=Route.load(args.robot_route) if args.robot_route else Route.standing()
-                        robot_camera=RobotCamera(driver.robot,semantic=args.film_robot) if args.check or robot_keys else None
+                        route=Route.load(args.robot_route) if args.robot_route else Route.standing()
+                        if args.controller:
+                            from simulation import robot_control
+                            controller=robot_control.load(args.controller)
+                            controller_lidar=LidarRecorder(lidars_drawn[0]) if lidars_drawn else None
+                            print("DOGWALK robot controller file",json.dumps({"file":str(args.controller.resolve()),
+                                  "camera":robot_control.wants_camera(controller),"lidar":bool(controller_lidar)}),flush=True)
+                        wants_camera=bool(controller) and robot_control.wants_camera(controller)
+                        # With the robot keys the camera starts with the first take: an idle render product is a
+                        # second RTX render every frame on a GPU the player and the game already share.
+                        robot_camera=RobotCamera(driver.robot,semantic=args.film_robot) if args.check or wants_camera else None
                         if robot_camera:use_render_mode(robot_camera.product)
                         def start_film():
-                            from simulation.robot_film import CameraPath,LidarRecorder,RobotFilm
+                            from simulation.robot_film import CameraPath,RobotFilm
                             offset=tuple(float(v) for v in args.film_offset.split(",")) if args.film_offset else None
                             path=CameraPath.load(args.film_path) if args.film_path else None
                             started=RobotFilm(stage,output,args.film_ticks,robot_camera,view="path" if path else args.film_view,
@@ -630,9 +708,16 @@ def main():
                             import robot_runtime
                             x,y,z,yaw=(float(v) for v in args.robot_start.split(","))
                             robot_runtime.pose_robot(stage,Gf.Vec3d(x,y,z),(_math.cos(_math.radians(yaw)),_math.sin(_math.radians(yaw)),0.))
+                        if robot_keys or encounter:
+                            robot_home=RobotReset(stage)
+                        if encounter:
+                            from simulation.gate_encounter import CharacterContacts
+                            import robots as _robots
+                            character_contacts=CharacterContacts(stage,_robots.ROOT)   # before physics starts
+                            leaf_home=RestPose(world.props.gate_leaf_path,articulation=False)
                         if robot_keys:
-                            from simulation.native_robot import CAMERA_SIZE,RobotReset
-                            from simulation.robot_film import FrameWriter,LidarRecorder
+                            from simulation.native_robot import CAMERA_SIZE
+                            from simulation.robot_film import FrameWriter
                             from simulation.robot_teleop import KEYS,Session,Takes
                             limits=robot_keys.drive
                             takes=Takes(args.takes or output/"takes",60./args.take_ticks,
@@ -643,8 +728,7 @@ def main():
                                                    "accel_m_s2":limits.accel_m_s2,"turn_accel_rad_s2":limits.turn_accel_rad_s2},
                                          "action":"[forward m/s, turn rad/s] sent to the wheels during this step"},
                                         writer=FrameWriter,lidar=(lambda:LidarRecorder(lidars_drawn[0])) if lidars_drawn else None)
-                            robot_home=RobotReset(stage)
-                            robot_session=Session(robot_keys,takes,reset=robot_home.reset,
+                            robot_session=Session(robot_keys,takes,reset=encounter.reset if encounter else robot_home.reset,
                                                   log=lambda line:print(line,flush=True))
                             print("DOGWALK robot keys",json.dumps({"takes":str(takes.root),"task":args.task,
                                   "articulation":robot_home.path,"keys":KEYS}),flush=True)
@@ -677,20 +761,36 @@ def main():
                     if water:water.start()
                 else:
                     world.update(frame)
-                if blocker:
-                    seconds=(frame["tick"]-robot_start_tick)/60.
-                    clearance=clearance_ahead(driver.robot) if blocker.held_since is not None else None
-                    behind=clearance_ahead(driver.robot,backwards=True) if blocker.held_since is not None else 0.0
-                    driver.drive(*blocker.command_at(seconds,bool(gate_hold),clearance,behind,robot_pose(driver.robot)["yaw_deg"]))
+                encounter_event=encounter.step(frame,frames,gate_physical,bool(gate_hold),character_contacts.take()) if encounter else None
+                if encounter_event=="reloaded":
+                    # The level a reset reloaded: the robot back where it started and the leaf shut, before the level
+                    # latches the gate again (gate_encounter.py).
+                    for body in (robot_home,leaf_home):
+                        if (why:=body.reset()) is not None:
+                            print("DOGWALK encounter: could not put",body.path,"back:",why,flush=True)
+                elif encounter_event=="ended" and controller and not encounter.done:
+                    encounter.reset()
+                if encounter and panel:
+                    panel.status("gate encounter: "+encounter.status()+("" if controller else
+                                 "   |   I/K drive, J/L turn, V view, R back to the gate"))
+                if controller:
+                    attempt=encounter.current if encounter else None
+                    observation=controller_observation(frame,attempt.start_tick if attempt else robot_start_tick)
+                    acting=observation is not None and (encounter is None or (attempt is not None and attempt.outcome is None))
+                    if acting and (controller_fresh or encounter_event=="started"):
+                        controller.reset(observation)
+                        controller_fresh=False
+                    driver.drive(*(robot_control.command(controller.act(observation)) if acting else (0.0,0.0)))
                 elif robot_session:
                     for event in robot_script.due(frame["tick"]/60.) if robot_script else ():robot_keys.take(event)
                     driver.drive(*robot_keys.drive.command(max(frames,1)/60.))
-                    if robot_home.home is None and robot_home.error is None and frame["tick"]-robot_start_tick>=60:
-                        robot_home.remember()                     # a second in: settled on its wheels
-                        print("DOGWALK robot home",json.dumps({"pose":None if robot_home.home is None else
-                              [[round(float(v),4) for v in part] for part in robot_home.home],"error":robot_home.error}),flush=True)
                     robot_session.act(frame["tick"])
                 elif driver:driver.drive(*route.command_at((frame["tick"]-robot_start_tick)/60.))
+                for body in (robot_home,leaf_home):
+                    if body and body.home is None and body.error is None and frame["tick"]-robot_start_tick>=60:
+                        body.remember()                           # a second in: the robot has settled, the gate is shut
+                        print("DOGWALK rest pose",json.dumps({"body":body.path,"pose":None if body.home is None else
+                              [[round(float(v),4) for v in part] for part in body.home],"error":body.error}),flush=True)
                 if water and frame.get("creek_v") is not None:
                     # The release's creek texture offset per second is the water's speed (water_physics.FlowClock).
                     speed=water_clock.add(frame["tick"],frame["creek_v"])
@@ -789,6 +889,9 @@ def main():
                 # --robot-keys: this step of the take, from the robot's own camera (before the overlap below may
                 # defer the panel's picture: a take needs none of it).
                 with profile.stage("take"):
+                    if robot_camera is None:
+                        robot_camera=RobotCamera(driver.robot)
+                        use_render_mode(robot_camera.product)
                     take_rgb,take_depth=robot_camera.read()
                     if take_rgb is not None:
                         actors={name.lower():[round(float(v),4) for v in world.actor_roots[name].GetAttribute(
@@ -856,7 +959,7 @@ def main():
                     # The characters every frame too (native.jsonl has them once a game second): contact figures.
                     measured.update({name.lower():[round(float(v),4) for v in world.actor_roots[name].GetAttribute(
                         "xformOp:translate").Get()] for name in ("Dog","Child")})
-                    if blocker:measured["robot"].update(drive_phase=blocker.phase,drive_attempts=blocker.attempts)
+                    if hasattr(controller,"state"):measured["robot"].update(controller.state())
                     if water:measured["water_force_n"]=[round(float(sum(f[k] for f in water.forces.values())),2)
                                                          for k in range(3)] if water.forces else None
                     if args.physical_gate:measured.update(gate=gate_physical,gate_hold=gate_hold)
@@ -925,8 +1028,9 @@ def main():
                     entry["images"]=stem
                 if driver:entry["robot"]={"name":driver.robot.name,**robot_pose(driver.robot),
                                           "command":list(driver.command),"extra_physics_steps":game_clock.extra_steps}
-                if blocker:entry["robot"].update(clearance_m=clearance,behind_m=behind,drive_direction=blocker.direction,
-                                                 drive_phase=blocker.phase,drive_attempts=blocker.attempts)
+                if observation:entry["robot"].update(range_ahead_m=observation["range_ahead_m"],
+                                                     range_behind_m=observation["range_behind_m"])
+                if hasattr(controller,"state"):entry["robot"].update(controller.state())
                 if water:entry["water_force_n"]={path.rsplit("/",1)[-1]:[round(float(f),2) for f in force]
                                                  for path,force in water.forces.items() if any(force)}
                 if args.physical_gate:
@@ -989,7 +1093,7 @@ def main():
             "mirrored_vertex_colours":world.props.coloured_surfaces if world is not None else None,"film":filmed,
             "interface_background":None if interface_background.value is None else interface_background.value.tolist(),
             "physx_solver":physx_solver,"bush_outlines":None if bush_outlines is None else len(bush_outlines),
-            "takes":kept_takes},indent=2))
+            "takes":kept_takes,"encounter":encounter.finished if encounter else None},indent=2))
     except Exception:
         # app.close() below ends the process before Python would print the error.
         traceback.print_exc()

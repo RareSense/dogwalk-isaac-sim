@@ -82,8 +82,12 @@ def prepare():
     bake_creek_floor(scene_folder,DATA/"creek-floor.npz")
     for png in ("snow_particles.png","snow_particles_inner_trail.png","snow_particles_outer_trail.png"):
         sprite_atlas(png)
-    for png in ("logo_letters.png","logo_cardboard_edge.png"):
-        shutil.copyfile(ROOT/".source/assets/props/logo/textures"/png,DATA/png)
+    if __package__:
+        from .native_effects import LOGO_TEXTURES
+    else:
+        from native_effects import LOGO_TEXTURES
+    for png,res in LOGO_TEXTURES.items():
+        shutil.copyfile(ROOT/".source"/res.removeprefix("res://"),DATA/png)
     # run_native_gameplay --grade release: the release's colour-correction texture and the fitted grade.
     shutil.copyfile(ROOT/".source/assets/textures/lut_world_01.png",DATA/"lut_world_01.png")
     shutil.copyfile(ROOT/"simulation/release-grade.json",DATA/"release-grade.json")
@@ -103,18 +107,32 @@ def prepare():
         name="footsteps_"+actor+".png"
         sprite_atlas(name,multiply=True)
 
+FLAT=("pond_replay.gd","world_objects.gd","character_visuals.gd","release_boot.gd","isaac_objects.py","character_stage.py",
+      "robots.py",
+      # The robot in the native world (--robot-start, --physical-gate) uses the co-sim's placement and gate.
+      "robot_runtime.py","gate_scenario.py","gate_rule.py")
+SCRIPTS=("native_gameplay.py","native_gameplay.gd","native_effects.py","native_effects.gd","paper_marks.py",
+         "walking_test.gd","run_native_gameplay.py","player_camera_fade.py","leash_surface.py","creek_flow.py",
+         "frame_profile.py","stage_changes.py","picture_compose.py","gpu_present.py","camera_follow.py",
+         "world_follow.py","contact_grid.py","trigger_areas.py","native_robot.py","water_physics.py",
+         "gate_mechanism.py","contact_materials.py","collision_roles.py","paper_materials.py","mdl/paper.mdl",
+         "mdl/release_darkening.mdl","release_darkening.py","release_sky.py","godot_noise.py","release_dof.py",
+         "release_fxaa.py","render_settings.py","robot_film.py","robot_vegetation.py",
+         "live_wildlife/native_animal.py","live_wildlife/wildlife_runtime.gd","robot_teleop.py","robot_control.py",
+         "gate_encounter.py","gate-checkpoint.save")
+HOST=("engine.py","panel.py")
+CONTROLLERS=("gate_blocker.py",)
+
+def code_sources(root=ROOT):
+    """The player's own scripts and data, (source path, packaged name), from a source tree laid out as this one (the
+    public repository's dogwalk folder is: package_gate_encounter.py builds the shared download from it)."""
+    yield from ((root/f,f) for f in FLAT)
+    yield from ((root/"simulation"/f,"simulation/"+f) for f in SCRIPTS)
+    yield from ((root/"standalone/exts/nova.dogwalk/nova_dogwalk"/f,"host/"+f) for f in HOST)
+    yield from ((root/"controllers"/f,"controllers/"+f) for f in CONTROLLERS)
+
 def sources():
-    flat=("pond_replay.gd","world_objects.gd","character_visuals.gd","release_boot.gd","isaac_objects.py","character_stage.py",
-          "robots.py",
-          # The robot in the native world (--robot-start, --physical-gate) uses the co-sim's placement and gate.
-          "robot_runtime.py","gate_scenario.py","gate_rule.py")
-    yield from ((ROOT/f,f) for f in flat)
-    scripts=("native_gameplay.py","native_gameplay.gd","native_effects.py","native_effects.gd","paper_marks.py",
-             "walking_test.gd","run_native_gameplay.py","player_camera_fade.py","leash_surface.py","creek_flow.py","frame_profile.py","stage_changes.py","picture_compose.py","gpu_present.py","camera_follow.py","world_follow.py","contact_grid.py","trigger_areas.py","native_robot.py","water_physics.py","gate_mechanism.py","contact_materials.py","collision_roles.py","paper_materials.py","mdl/paper.mdl","mdl/release_darkening.mdl","release_darkening.py","release_sky.py","godot_noise.py","release_dof.py","release_fxaa.py","render_settings.py","robot_film.py","robot_vegetation.py",
-             "live_wildlife/native_animal.py","live_wildlife/wildlife_runtime.gd")
-    yield from ((ROOT/"simulation"/f,"simulation/"+f) for f in scripts)
-    for f in ("engine.py","panel.py"):
-        yield ROOT/"standalone/exts/nova.dogwalk/nova_dogwalk"/f, "host/"+f
+    yield from code_sources()
     yield ROOT/"simulation/Open DOGWALK Native Gameplay.cmd","Open DOGWALK Native Gameplay.cmd"
     yield ROOT/"simulation/native-gameplay-readme.txt","README.txt"
     yield ROOT/".source/LISCENCE.md","upstream-license.md"

@@ -95,6 +95,10 @@ func sample() -> Dictionary:
 		frame.items[name] = objects[name].item_state
 	var gate: Node = objects.gate
 	frame.gate = [not gate.closed_gate_collision.disabled, not gate.open_gate_collision.disabled, status.gate_opened]
+	# The released gate sequence's step while it runs (sequence_gate.gd sequence_states), else "".
+	var sequence = get_node("/root/Context").sequence_gate
+	frame.gate_beat = sequence.sequence_states.keys()[sequence.current_sequence_state] \
+		if is_instance_valid(sequence) and sequence.active_sequence else ""
 	if previous.is_empty():
 		var box: CollisionShape3D = gate.closed_gate_collision
 		var t := box.global_transform

@@ -41,17 +41,25 @@ def separate_game_processes():
     return found
 
 
+# Native walking checks: the input-only player (simulation/walking_test.gd) walks the route of the same name.
+WALK_CHECKS = ("east", "west", "mouse", "story-route", "alternate", "camera", "mouse-curve", "contacts")
+
+
 class Game:
-    def __init__(self, folder, output, check="", resolution=(1280, 720), native=False):
+    def __init__(self, folder, output, check="", resolution=(1280, 720), native=False, walk=None, walk_save_at=None):
+        """`walk`: in native play, the input-only player's route when it is not a check's (run_native_gameplay
+        --encounter: "gate-encounter"). `walk_save_at`: its --walk-save-at, to write the gate checkpoint.
+        The release keeps its saves in `save_dir`."""
         # Godot draws every tick it steps. Switching RenderingServer.render_loop_enabled off for unshown
         # ticks was tried (4 Dec 2026) and crashed Kit's renderer in the same process: do not retry.
         self.folder, self.output = folder, output
+        self.save_dir = output / "saves"
         self.native = native
         self.resolution = resolution
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="DOGWALK")
-        self.started = self.pool.submit(self._start, check)
+        self.started = self.pool.submit(self._start, check, walk, walk_save_at)
 
-    def _start(self, check):
+    def _start(self, check, walk=None, walk_save_at=None):
         dll = self.folder / "runtime" / "dogwalk_runtime.dll"
         pack = self.folder / "DOGWALK.pck"
         for path in (dll, pack):
@@ -66,9 +74,8 @@ class Game:
         self.lib.dw_close.restype = None
         self.buffer = (C.c_ubyte * (1920 * 1080 * 4))()
         scripts = self.folder if (self.folder / "release_boot.gd").exists() else self.folder / "bridge"
-        save_dir = self.output / "saves"
-        save_dir.mkdir(parents=True, exist_ok=True)
-        os.environ["DOGWALK_USER_DIR"] = save_dir.resolve().as_posix()
+        self.save_dir.mkdir(parents=True, exist_ok=True)
+        os.environ["DOGWALK_USER_DIR"] = self.save_dir.resolve().as_posix()
         width, height = self.resolution
         args = [dll, "--main-pack", pack, "--rendering-driver", "vulkan", "--rendering-method", "forward_plus",
                 "--disable-crash-handler", "--windowed", "--resolution", f"{width}x{height}", "--disable-vsync",
@@ -79,9 +86,12 @@ class Game:
             args += ["--native-gameplay", "--native-state", scripts / "simulation/native_gameplay.gd",
                      "--wildlife-poses", scripts / "simulation/live_wildlife/wildlife_runtime.gd",
                      "--native-effects", scripts / "simulation/native_effects.gd"]
-            if check in ("east","west","mouse","story-route","alternate","camera","mouse-curve","contacts"):
-                args += ["--walking-test", scripts / "simulation/walking_test.gd", "--walk-route",
-                         "story" if check == "story-route" else check, "--walk-output", self.output]
+            route = walk or (("story" if check == "story-route" else check) if check in WALK_CHECKS else None)
+            if route:
+                args += ["--walking-test", scripts / "simulation/walking_test.gd", "--walk-route", route,
+                         "--walk-output", self.output]
+                if walk_save_at is not None:
+                    args += ["--walk-save-at", str(walk_save_at)]
         if check in ("opening", "story", "story-blocking"):
             args += ["--check-gameplay", scripts / "gameplay_check.gd", "--gameplay-report", self.output / "opening.json"]
             args += ["--frame-check", scripts / "frame_check.gd", "--comparison-dir", self.output]
@@ -165,12 +175,21 @@ class Game:
         self.started.result()
         self.pool.submit(self._call, "host_park").result()
 
+    def export_textures(self, files):
+        """Write release textures, {png path: res:// path}, as PNG files (pond_replay.gd host_export_textures)."""
+        payload = {"files": {Path(path).resolve().as_posix(): res for path, res in files.items()}}
+        return self.pool.submit(self._call, "host_export_textures", payload)
+
+    def reset_encounter(self):
+        """Back to the gate checkpoint through the release's own Main Menu and Continue (pond_replay.gd)."""
+        return self.pool.submit(self._call, "host_encounter_reset")
+
     def restart(self, output):
         self.output = output
+        self.save_dir = output / "saves"
         def reopen():
-            save_dir = output / "saves"
-            save_dir.mkdir(exist_ok=True)
-            os.environ["DOGWALK_USER_DIR"] = save_dir.resolve().as_posix()
+            self.save_dir.mkdir(exist_ok=True)
+            os.environ["DOGWALK_USER_DIR"] = self.save_dir.resolve().as_posix()
             result = self._call("host_restart")
             if result is None or result.get("error"):
                 raise RuntimeError("Could not reopen the released game scene")

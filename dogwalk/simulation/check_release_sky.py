@@ -118,7 +118,7 @@ def main(out: Path, sky_values: Path | None = None) -> int:
         if sky_values is not None and result["axes_is_permutation"]:
             sky = ReleaseSky.read(sky_values)
             write_hdr(out / "release-sky.hdr", latlong(sky, 1024, axes))
-            result["release_sky"] = str(out / "release-sky.hdr")
+            result["release_sky"] = "release-sky.hdr"   # written beside this file
         (out / "release-sky-check.json").write_text(json.dumps(result, indent=2))
         print("RELEASE_SKY", json.dumps(result), flush=True)
         status = 0

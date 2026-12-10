@@ -515,11 +515,44 @@ func hold_gate_for_robot(gate_physical: Dictionary) -> void:
 			held_trees[tree] = tree.process_mode
 			tree.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
-		for tree in held_trees:
-			if is_instance_valid(tree):
-				tree.process_mode = held_trees[tree]
-		held_trees.clear()
+		release_gate_hold()
 	print("DOGWALK_GATE_HOLD ", hold, " angle=", gate_physical.get("angle_deg"), " story=", gate_physical.get("story"))
+
+func release_gate_hold() -> void:
+	gate_hold = false
+	for tree in held_trees:
+		if is_instance_valid(tree):
+			tree.process_mode = held_trees[tree]
+	held_trees.clear()
+
+## Native player: write release textures as PNG files, {"files": {png path: res:// path}}. The player's title logo
+## art comes from the copy of the game it runs (the release's art licence leaves its logos out of what we share).
+func host_export_textures(payload: String) -> String:
+	var written := []
+	var failed := {}
+	var files: Dictionary = JSON.parse_string(payload).files
+	for path in files:
+		var texture := load(files[path]) as Texture2D
+		if texture == null:
+			failed[path] = "not in the game file"
+			continue
+		var image := texture.get_image()
+		if image.is_compressed():
+			image.decompress()
+		var error := image.save_png(path)
+		if error == OK:
+			written.append(path)
+		else:
+			failed[path] = error_string(error)
+	return JSON.stringify({"written": written, "failed": failed})
+
+## Native player (run_native_gameplay --encounter): back to the gate checkpoint the way a player gets there. Let go
+## of any hold, then press the pause menu's Main Menu (pause.gd: the story state is reset, the level reloads and the
+## title shows). The walking test presses Continue there, which loads the checkpoint the host has put in place.
+func host_encounter_reset(_request: String) -> String:
+	release_gate_hold()
+	context.menu_ui.pause_menu.main_menu_button.pressed.emit()
+	return "{}"
 
 ## Profiling (run_native_gameplay --profile): how long Godot took to draw its own viewport last frame, on the GPU and
 ## the CPU, in milliseconds. In native play it still runs its frame (the camera only sees the interface layer) on the

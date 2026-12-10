@@ -28,12 +28,27 @@ in Windows PowerShell, run the automated gate sequence.
     & ".\Open DOGWALK Native Gameplay.cmd" --check story-route --robot --physical-gate --robot-start gate-swing --robot-route gate-blocking
 
 The robot starts in the gate's swing. When the child has waited for about four
-seconds, the scripted route drives the robot clear. For another start pose
+seconds, the Log 02 controller (controllers/gate_blocker.py) drives the robot
+clear. For another start pose
 use --robot-start=X,Y,Z,YAW (metres and degrees). --robot-route also accepts a
 JSON route file. Use --water to enable buoyancy, drag and current forces.
 The Log 02 controller used a wheel-separation multiplier of 1.5 with the PhysX
 PGS solver. --controller-multiplier and --physx-solver select these settings.
 --lidar-lines draws the sensor rays.
+
+Gate encounter
+
+--encounter plays the gate sequence as something to drive and to score
+(gate_encounter.py). Continue loads a save the release made just before the
+gate, and the walking test walks the dog on (--dog player: you do). The Jackal
+starts in the gate's swing, as in Log 02. With the robot keys, I drives it on
+along the fence and out of the gate's way, K brings it back, and R returns
+everyone to the save. --controller FILE drives it instead: a Python
+file with make_controller() (robot_control.py describes what it is given and
+must answer; controllers/gate_blocker.py is the Log 02 robot). --attempts N
+returns to the save after each attempt. Each attempt is a line of
+encounter.jsonl in the output folder. The release/gate-encounter download
+packages this mode with a launcher.
 
 Checks and recording
 

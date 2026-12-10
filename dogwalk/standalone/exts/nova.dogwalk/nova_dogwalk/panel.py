@@ -38,6 +38,12 @@ class GamePanel:
         self.mouse_subscription = self.input.subscribe_to_mouse_events(self.mouse, self.captured_button)
         self.window.focus()
 
+    def status(self, text):
+        """A line in the window's title bar (run_native_gameplay --encounter: how the attempt is going)."""
+        title = "DOGWALK   |   " + text
+        if self.window.title != title:
+            self.window.title = title
+
     def present(self, image):
         width, height, pixels = image
         self.size = (width, height)

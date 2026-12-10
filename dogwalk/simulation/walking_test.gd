@@ -2,6 +2,13 @@ extends Node
 
 # An input-only test player. It reads scene state to steer and never positions
 # a character, opens the gate, changes an item state or skips a story sequence.
+#
+# The "gate-encounter" route walks the dog through the gate scene for a robot (run_native_gameplay
+# --encounter): it presses the title's Continue, which loads the gate checkpoint (a save the release
+# itself wrote, see --walk-save-at), resumes the story route's gate trail from where the dog stands, and
+# goes on to the tennis ball. Whenever the release returns to its title (the encounter's reset uses the
+# pause menu's Main Menu), it presses Continue again. It has no time limit: a person may keep the robot
+# in the gate's way as long as they like.
 var ctx: Node
 var status: Node
 var controls: Node
@@ -48,6 +55,9 @@ const BALL_TRAIL := [Vector2(46.5,28.),Vector2(51.,31.5),Vector2(56.,32.),
 	Vector2(57.5,26.5),Vector2(53.5,23.5),Vector2(50.5,19.5),Vector2(50.5,13.)]
 const GATE_APPROACH := [Vector2(0.,15.),Vector2(2.,21.),Vector2(4.5,26.5),Vector2(4.,33.5),
 	Vector2(13.,34.),Vector2(17.,38.),Vector2(25.,38.),Vector2(33.,38.),Vector2(39.5,36.5)]
+# --walk-save-at N (story route): once the dog reaches gate trail point N, save the game as the release
+# saves it (SaveManager.save_game, the file Continue loads) and stop. This writes the gate checkpoint.
+var save_at := -1
 var nav: AStarGrid2D
 var last_pos := Vector2.INF
 var stalled := 0.
@@ -78,6 +88,10 @@ func _ready() -> void:
 		get_window().size=Vector2i(960,540)
 	if route == "alternate":
 		targets = ["gate","tennis_ball","traffic_cone","shovel","snowman"]
+	elif route == "gate-encounter":
+		targets = ["gate","tennis_ball"]
+	if args.has("--walk-save-at"):
+		save_at = int(args[args.find("--walk-save-at")+1])
 	event_file = FileAccess.open(out_dir.path_join("inputs.jsonl"),FileAccess.WRITE)
 	if args.has("--sample-file"):
 		sample_file = FileAccess.open(out_dir.path_join("samples.jsonl"),FileAccess.WRITE)
@@ -173,6 +187,37 @@ func terminal(ok: bool, why: String) -> void:
 	if sample_file: sample_file.close()
 	print("WALKING_TEST_RESULT ",ok," ",why)
 	get_tree().quit(0 if ok else 3)
+
+func save_checkpoint() -> bool:
+	# --walk-save-at: true once the run has ended (saved, or the dog went past the point unsaved).
+	if save_at<0 or bridge_step<save_at: return false
+	var saver: Node=get_node("/root/SaveManager")
+	if bridge_step==save_at and saver.can_save:
+		saver.save_game()
+		terminal(saver.save_exists(),"Saved the gate checkpoint at gate trail %d" % save_at)
+	elif bridge_step>save_at:
+		terminal(false,"The release could not save before gate trail %d" % (save_at+1))
+	else:
+		return false
+	return true
+
+func resume_gate_trail() -> void:
+	# gate-encounter: Continue put the dog where the checkpoint was saved, on the gate trail. Carry on from the
+	# trail point after the nearest one, with every later leg of the route still to walk.
+	var dog:=flat(ctx.chocomel.global_position)
+	var nearest:=0
+	for i in GATE_APPROACH.size():
+		if dog.distance_to(GATE_APPROACH[i])<dog.distance_to(GATE_APPROACH[nearest]): nearest=i
+	index=0
+	bridge_step=mini(nearest+1,GATE_APPROACH.size())
+	fence_pass=0
+	ball_leg=0
+	nav=null
+	route_points.clear()
+	current_target=Vector2.INF
+	stalled=0.
+	last_pos=Vector2.INF
+	change("gate trail "+str(bridge_step))
 
 func make_nav() -> void:
 	nav=AStarGrid2D.new()
@@ -551,6 +596,7 @@ func full_route() -> void:
 		return
 	if dest=="gate":
 		var gate: Node=ctx.gate
+		if save_checkpoint(): return
 		if bridge_step<GATE_APPROACH.size():
 			var crossing: Vector2=GATE_APPROACH[bridge_step]
 			if dog.distance_to(crossing)<1.0:
@@ -706,6 +752,9 @@ func _process(delta: float) -> void:
 		if not sample.is_empty():
 			sample_file.store_line(JSON.stringify(sample))
 			last_sample=elapsed
+	# The encounter's reset took the release back to its title (also while Continue was still loading): Continue again.
+	if route=="gate-encounter" and phase=="MAIN_MENU" and (stage not in ["title","opening"] or (stage=="opening" and age>3.)):
+		change("title")
 	if stage=="title after credits":
 		if phase=="MAIN_MENU" and age>1.5 and ctx.menu_ui.main_menu.visible:
 			ctx.menu_ui.main_menu.new_game_button.grab_focus()
@@ -724,11 +773,14 @@ func _process(delta: float) -> void:
 			terminal(clean and credits_finished and credit_order==range(expected_slides),"Returned to title and started another game")
 			return
 	elif stage=="title":
-		if age>9.5 and not scene.has_node("LaunchLogos") and ctx.menu_ui.main_menu.visible:
+		var menu: Node=ctx.menu_ui.main_menu
+		var encounter:=route=="gate-encounter"
+		if age>(1.5 if encounter else 9.5) and not scene.has_node("LaunchLogos") and menu.visible \
+				and not (encounter and menu.continue_button.disabled):
 			if ctx.debug.skip_wake_up or ctx.debug.skip_intro or controls.bypass_controls:
 				terminal(false,"Original controls or opening disabled")
 				return
-			ctx.menu_ui.main_menu.new_game_button.grab_focus()
+			(menu.continue_button if encounter else menu.new_game_button).grab_focus()
 			button(JOY_BUTTON_A,true)
 			accept_down=true
 			change("opening")
@@ -757,7 +809,8 @@ func _process(delta: float) -> void:
 	elif phase=="GAMEPLAY":
 		if stage=="opening":
 			free_origin=ctx.chocomel.global_position
-			change("free control")
+			if route=="gate-encounter": resume_gate_trail()
+			else: change("free control")
 		roam_distance=maxf(roam_distance,free_origin.distance_to(ctx.chocomel.global_position))
 		if route=="camera":
 			camera_route()
@@ -800,6 +853,6 @@ func _process(delta: float) -> void:
 		if phase=="GAMEPLAY" and route in ["story","alternate"]:
 			var contact:=ctx.chocomel.get_last_slide_collision() as KinematicCollision3D
 			print("WALK_GUIDANCE goal=",current_target," first=",route_points.slice(0,2)," poi=",ctx.pinda.current_point_of_interest," wall=",contact.get_collider().name if contact else ""," leash=",ctx.pinda.leash_length)
-	if (stage=="title" and age>25.) or (stage=="opening" and age>105.) or age>300.:
+	if (stage=="title" and age>25.) or (stage=="opening" and age>105.) or (age>300. and route!="gate-encounter"):
 		terminal(false,"Timed out in "+stage)
 

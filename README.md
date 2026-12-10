@@ -10,6 +10,16 @@ This project converts the world of Blender Studio’s DOGWALK into an OpenUSD sc
 
 The ZIP contains the converted map, robot and both gate configurations. In a fresh download tested on a Windows RTX 4070 laptop, the gate reached **3.74° with Jackal in its path** and **90.00° with Jackal clear**, after five simulated seconds. These previews run without the game. The sequence in which the child waits and Jackal drives away requires the game bridge. The `log02-gate` tag pins the experiment code used in the video. [Reproduce the gate tests or build the game bridge](docs/reproduction.md)
 
+## Play the gate encounter
+
+The gate sequence from the Log 02 video, with the released game running: Chocomel and Pinda walk up to the gate, Pinda opens it, and the Jackal, standing in the gate's swing as in the video, can hold it shut. You drive the Jackal, or your own Python controller does, and every attempt is scored.
+
+1. Download **DOGWALK-Log02-GateEncounter.zip** from the release and extract the whole folder. [Log 02 gate encounter release](https://github.com/RareSense/dogwalk-isaac-sim/releases/tag/log02-gate-encounter)
+2. Double-click `Play the gate encounter.cmd`. The first time, point it at your copy of DOGWALK v1.0.4 for Windows, free from [Blender Studio's page](https://blenderstudio.itch.io/dogwalk).
+3. I and K drive, J and L turn, R goes back to the gate. `--controller controllers\gate_blocker.py --attempts 5` runs the video's controller five times. The [encounter README](dogwalk/release/gate-encounter/README.md) describes the controller interface and the scores.
+
+It needs Windows, an NVIDIA RTX GPU and Isaac Sim 6.2. In a test of the download's files on a Windows RTX 4070 laptop, with the video's controller, Pinda reached the gate 25 s into the attempt, the game held her for 4.5 s while the Jackal blocked the gate, and the walk went on 59.1 s in, with no contact between the Jackal and either character.
+
 ## Recorded experiments
 
 | Log | Experiment | Video |
@@ -32,7 +42,7 @@ The Log 01 scene matched **30,648 of 30,661** environment mesh placements, and a
 | Measuring the original game’s motion and rendering | [Reference measurements](dogwalk/simulation/measure/README.md) |
 | Interpreting the native scene, wildlife preview, story player or Godot-rendered player | [Scene](dogwalk/simulation/README.txt) · [Wildlife](dogwalk/simulation/live_wildlife/README.txt) · [Native story player](dogwalk/simulation/native-gameplay-readme.txt) · [Godot-rendered player](dogwalk/standalone/README.txt) |
 
-The next release target is the game-coupled gate sequence as a task users can reset and try with their own controller. Planned work includes character responses to robot contact, scored tasks with Gymnasium and Isaac Lab interfaces, and demonstrations recorded with simulator state. Transfer experiments would test a trained policy on held-out routes, in a second game or on a physical robot.
+Planned work includes character responses to robot contact, scored tasks with Gymnasium and Isaac Lab interfaces, and demonstrations recorded with simulator state. Transfer experiments would test a trained policy on held-out routes, in a second game or on a physical robot.
 
 For a reproduction report, include the release tag, simulator version, robot and test condition. [Issue tracker](https://github.com/RareSense/dogwalk-isaac-sim/issues) · [Contact Nimra Noor](https://www.linkedin.com/in/nimra-noor-7b7a53251/)
 

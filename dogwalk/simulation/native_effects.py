@@ -9,6 +9,11 @@ from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
 from isaac_objects import Part, Z_UP, editable_root, prepare_mesh, usd_matrix, vec3_array, z_up_transform
 from simulation.paper_marks import atlas_material, paper_mesh, update_paper
 
+# The title's logo art (title_material). The release's art licence leaves its logos out, so a player that is shared
+# writes them from the game it runs (run_native_gameplay: Game.export_textures) instead of carrying them.
+LOGO_TEXTURES = {"logo_letters.png": "res://assets/props/logo/textures/logo_letters.png",
+                 "logo_cardboard_edge.png": "res://assets/props/logo/textures/logo_cardboard_edge.png"}
+
 
 def light_colour(name,rgb,colours="rtx"):
     """An RTX light colour for a release light colour (Godot's sRGB Color value).

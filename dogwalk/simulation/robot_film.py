@@ -202,17 +202,23 @@ class LidarRecorder:
                 return
         self.interface = _range_sensor.acquire_lidar_sensor_interface()
 
-    def read(self) -> None:
-        if self.interface is None or (self.error and self.azimuth is None and len(self.ranges) > 30):
-            self.ranges.append(None)
-            return
+    def scan(self):
+        """This frame's ranges (metres, one per ray in `azimuth` order), or None when the sensor gave none."""
+        if self.interface is None:
+            return None
         try:
             ranges = np.asarray(self.interface.get_linear_depth_data(self.path), np.float32).reshape(-1)
             if self.azimuth is None and ranges.size:
                 self.azimuth = np.asarray(self.interface.get_azimuth_data(self.path), np.float32).reshape(-1)
         except Exception as error:             # noqa: BLE001 - a sensor that fails must not stop the film
             self.error, ranges = repr(error)[:200], None
-        self.ranges.append(ranges if ranges is not None and ranges.size else None)
+        return ranges if ranges is not None and ranges.size else None
+
+    def read(self) -> None:
+        if self.error and self.azimuth is None and len(self.ranges) > 30:
+            self.ranges.append(None)           # it never gave a reading: stop asking
+            return
+        self.ranges.append(self.scan())
 
     def save(self, path: Path) -> dict:
         rays = 0 if self.azimuth is None else self.azimuth.size

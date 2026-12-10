@@ -10,7 +10,7 @@ instead of Godot rendering it.
 With the physical gate as well (run_native_gameplay --physical-gate) the story only
 latches or unlocks the leaf and PhysX swings it, so the robot can hold it. The player measures the gate as Pinda sees
 it (robot_runtime.gate_report) and sends that to the game, which holds her at the gate while it is BLOCKED
-(pond_replay.gd host_gate). `GateBlocker` is the co-sim's blocking check as a robot policy.
+(pond_replay.gd host_gate). The co-sim's blocking check, as a controller, is controllers/gate_blocker.py.
 
     driver = RobotDriver(stage)                 # robots.on_stage: the rover or the Jackal
     route = Route.load(path)                    # [{"seconds": 3, "forward_m_s": 0.5, "turn_rad_s": 0}, ...]
@@ -126,65 +126,6 @@ class Route:
             if seconds < start + leg.seconds:
                 return leg.forward_m_s, leg.turn_rad_s
             start += leg.seconds
-        return 0.0, 0.0
-
-
-class GateBlocker:
-    """The co-sim's story-blocking check (quest_check.gd block_gate) as a robot policy for the native player: stand
-    in the gate leaf's swing (`--robot-start gate-swing`, robot_runtime.place_in_gate_swing: facing along the fence)
-    while the story opens the gate. Once the release has held Pinda for HOLD_S:
-    1. turn in place back to `heading_deg` (within ALIGNED_DEG, for at most ALIGN_S): when the story unlocks the
-       gate, the leaf and the characters push the parked robot (one-way coupling) and turn it, by -25 deg in
-       robot-block-2 and +18 deg in robot-block-3, where it then faced the fence 0.41 m away;
-    2. drive for DRIVE_S, ahead if the front beam is clear, else back if the rear beam is (chosen once), stopping
-       short of anything within CLEARANCE_M on the way (the fence bends about 2 m past the post);
-    3. if the release still holds Pinda (the leaf caught the robot again: robot-block-4 backed straight off and
-       stayed inside the sweep), start again, up to ATTEMPTS times."""
-    HOLD_S = 4.0            # quest_check.gd BLOCK_SECONDS
-    DRIVE_S = 2.5           # quest_check.gd DRIVE_AWAY_SECONDS
-    CLEARANCE_M = 0.6       # quest_check.gd DRIVE_AWAY_CLEARANCE_M
-    SPEED_M_S = 0.99        # quest_check's throttle 0.48 x 21 rad/s (pond_replay.gd) on the Jackal's 0.098 m wheels
-    TURN_RAD_S = 1.0        # commanded; the Jackal achieves about 37% of a turn command on snow (robot-turn-1)
-    ALIGNED_DEG = 5.0
-    ALIGN_S = 4.0
-    ATTEMPTS = 3
-
-    def __init__(self, heading_deg: float | None = None):
-        self.heading_deg = heading_deg   # along the fence; None: drive off as it stands
-        self.held_since = None
-        self.phase = "wait"              # wait, align, drive
-        self.phase_start = None
-        self.direction = None            # +1 ahead, -1 back, 0 neither, chosen when a drive starts
-        self.attempts = 0
-
-    def clear(self, distance_m: float | None) -> bool:
-        return distance_m is None or distance_m > self.CLEARANCE_M
-
-    def command_at(self, seconds: float, held: bool, clearance_m: float | None = None,
-                   behind_m: float | None = 0.0, yaw_deg: float | None = None) -> tuple[float, float]:
-        """(forward m/s, turn rad/s) at game time `seconds`, given whether the game holds Pinda at the gate, the free
-        distances ahead and behind (None: nothing within range; without a reading behind, 0.0 by default, the robot
-        never backs off) and its heading (degrees about +z)."""
-        if not held:
-            self.held_since = None
-        elif self.held_since is None:
-            self.held_since = seconds
-        if self.phase == "drive" and seconds - self.phase_start >= self.DRIVE_S:
-            self.phase = "wait"        # and straight into another attempt below if Pinda is still held
-        if self.phase == "wait":
-            if self.held_since is None or seconds - self.held_since < self.HOLD_S or self.attempts >= self.ATTEMPTS:
-                return 0.0, 0.0
-            self.attempts += 1
-            self.phase, self.phase_start, self.direction = "align", seconds, None
-        if self.phase == "align":
-            error = None if self.heading_deg is None or yaw_deg is None else (self.heading_deg - yaw_deg + 180.0) % 360.0 - 180.0
-            if error is not None and abs(error) > self.ALIGNED_DEG and seconds - self.phase_start < self.ALIGN_S:
-                return 0.0, math.copysign(self.TURN_RAD_S, error)
-            self.phase, self.phase_start = "drive", seconds
-        if self.direction is None:
-            self.direction = 1 if self.clear(clearance_m) else -1 if self.clear(behind_m) else 0
-        if self.direction and self.clear(clearance_m if self.direction > 0 else behind_m):
-            return self.direction * self.SPEED_M_S, 0.0
         return 0.0, 0.0
 
 
@@ -334,29 +275,30 @@ def articulation_root(stage) -> str | None:
                 None)
 
 
-class RobotReset:
-    """Put the robot back where it was, at rest, while the simulation runs (R with --robot-keys). It goes through
-    Isaac's articulation interface (isaacsim.core.prims.SingleArticulation), which moves the PhysX bodies
-    themselves: writing the USD transform, as robot_runtime.pose_robot does before physics starts, would not move a
-    simulating articulation. Every failure is returned as text, never raised: a session goes on without resets."""
+class RestPose:
+    """Put a simulated body back where it was, at rest, while the simulation runs: the robot (an articulation; R with
+    --robot-keys, the gate encounter's reset) or the gate leaf (a rigid body; the encounter's reset). It goes through
+    Isaac's prim interface (isaacsim.core.prims), which moves the PhysX bodies themselves: writing the USD transform,
+    as robot_runtime.pose_robot does before physics starts, would not move a simulating body. Every failure is
+    returned as text, never raised: a session goes on without resets."""
 
-    def __init__(self, stage):
-        self.path = articulation_root(stage)
+    def __init__(self, path: str | None, articulation: bool = True):
+        self.path, self.articulation = path, articulation
         self.view = self.home = self.error = None
 
     def remember(self) -> str | None:
-        """Take the robot's present pose as home (once physics runs). None, or why not (also kept in `error`)."""
+        """Take the body's present pose as home (once physics runs). None, or why not (also kept in `error`)."""
         self.error = self._remember()
         return self.error
 
     def _remember(self) -> str | None:
         if self.path is None:
-            return "the robot has no articulation root"
+            return "no body to put back"
         try:
             import numpy as np
-            from isaacsim.core.prims import SingleArticulation
+            from isaacsim.core.prims import SingleArticulation, SingleRigidPrim
             if self.view is None:
-                self.view = SingleArticulation(self.path)
+                self.view = (SingleArticulation if self.articulation else SingleRigidPrim)(self.path)
                 self.view.initialize()
             position, orientation = self.view.get_world_pose()
             self.home = (np.asarray(position, float), np.asarray(orientation, float))
@@ -373,10 +315,18 @@ class RobotReset:
             self.view.set_world_pose(*self.home)
             self.view.set_linear_velocity(np.zeros(3))
             self.view.set_angular_velocity(np.zeros(3))
-            self.view.set_joint_velocities(np.zeros(self.view.num_dof))
+            if self.articulation:
+                self.view.set_joint_velocities(np.zeros(self.view.num_dof))
             return None
         except Exception as error:                  # noqa: BLE001 - reported, the session goes on
             return repr(error)[:200]
+
+
+class RobotReset(RestPose):
+    """The robot's RestPose: its articulation root (the library Jackal carries it in its own file)."""
+
+    def __init__(self, stage):
+        super().__init__(articulation_root(stage))
 
 
 # The Jackal's own limits. The game's
